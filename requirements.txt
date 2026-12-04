@@ -1,0 +1,14 @@
+﻿langgraph
+langchain-core
+pydantic>=2
+python-dotenv
+google-genai
+groq
+requests
+pymupdf
+numpy
+torch
+transformers
+streamlit
+pytest
+tenacity
