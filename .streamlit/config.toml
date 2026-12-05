@@ -1,10 +1,20 @@
 [theme]
 base = "dark"
-primaryColor = "#7C6CF2"
-backgroundColor = "#0D0F17"
-secondaryBackgroundColor = "#161A26"
-textColor = "#E6E8F0"
-font = "sans serif"
+primaryColor = "#7168E9"
+backgroundColor = "#11131B"
+secondaryBackgroundColor = "#191C27"
+textColor = "#EEF0F8"
+borderColor = "#2B3042"
+showWidgetBorder = true
+baseRadius = "9px"
+font = "'DM Sans':https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&display=swap, sans-serif"
+baseFontSize = 15
+
+[theme.sidebar]
+backgroundColor = "#151720"
+secondaryBackgroundColor = "#11131A"
+borderColor = "#292D3B"
 
 [client]
 toolbarMode = "minimal"

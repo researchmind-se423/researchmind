@@ -21,7 +21,20 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+# Models the user can pick in the app: id -> llm.py provider, names, and the free-tier requests per
+# day. The limits are estimates for the usage counter (the APIs do not report what is left) and can
+# be overridden in .env, e.g. LIMIT_GEMINI_FLASH=20.
+MODELS = {
+    "gemini-flash": {"provider": "gemini", "name": "Gemini 3.5 Flash", "short": "Gemini Flash",
+                     "about": "Balanced speed and reasoning", "limit": int(os.getenv("LIMIT_GEMINI_FLASH", "20"))},
+    "gemini-lite": {"provider": "gemini_lite", "name": "Gemini 3.5 Flash-Lite", "short": "Flash-Lite",
+                    "about": "Fastest, separate quota", "limit": int(os.getenv("LIMIT_GEMINI_LITE", "20"))},
+    "llama": {"provider": "groq", "name": "Llama 3.3 70B (Groq)", "short": "Llama 70B",
+              "about": "Open-weight model, needs a Groq key", "limit": int(os.getenv("LIMIT_GROQ", "1000"))},
+}
+PROVIDER_TO_MODEL = {m["provider"]: mid for mid, m in MODELS.items()}
+
+EMBEDDING_MODEL =os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 
 MAX_PAPERS = int(os.getenv("MAX_PAPERS", "8"))
 MAX_REVISIONS = int(os.getenv("MAX_REVISIONS", "2"))

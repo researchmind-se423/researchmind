@@ -47,7 +47,7 @@ def search(query: str, limit: int = 10) -> list[Paper]:
     params = {"query": query, "limit": limit, "fields": FIELDS}
     # The shared keyless limit is almost always exhausted: give up quickly instead of waiting long.
     attempts = 4 if config.SEMANTIC_SCHOLAR_API_KEY else 2
-    for attempt in range(attempts):  # 429 (limit) durumunda bekleyip tekrar dene
+    for attempt in range(attempts):  # on 429 (rate limit) wait and try again
         resp = requests.get(API_URL, params=params, headers=headers, timeout=30)
         if resp.status_code == 429:
             if attempt < attempts - 1:

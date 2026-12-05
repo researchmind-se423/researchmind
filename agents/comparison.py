@@ -17,7 +17,7 @@ COLUMNS = (  # (table header, PaperInfo field)
 )
 MAX_CELL = 160
 MAX_TITLE = 60
-_ID_RE = re.compile(r"\b(?:arxiv|oa|s2):[^\s,;\[\]]*[^\s,;\[\].]")  # paper ids inside text
+_ID_RE = re.compile(r"\b(?:arxiv|oa|s2|user):[^\s,;\[\]]*[^\s,;\[\].]")  # paper ids inside text
 
 SYSTEM = (
     "You compare scientific papers. Use ONLY the extracted fields you are given; never add "

@@ -15,7 +15,7 @@ import rag
 from state import Chunk, Claim, ResearchState
 from tools.pdf_parser import abstract_chunk
 
-_BRACKET_ID = re.compile(r"\s*\[(?:arxiv|oa|s2):[^\]]*\]")
+_BRACKET_ID = re.compile(r"\s*\[(?:arxiv|oa|s2|user):[^\]]*\]")
 
 # Extra retrieval queries so the later sections of the summary have passages to stand on.
 SECTION_QUERIES = (

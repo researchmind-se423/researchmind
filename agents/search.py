@@ -105,4 +105,7 @@ def search_node(state: ResearchState) -> dict:
         embedder = None
     papers = rank(results, state.keywords, config.MAX_PAPERS, state.question, embedder)
     log = f"Search: {sum(len(r) for r in results)} results -> {len(papers)} papers selected"
+    if state.user_papers:  # the user's own sources come first and are always kept
+        papers = state.user_papers + papers
+        log += f", plus {len(state.user_papers)} of your sources"
     return {"papers": papers, "log": state.log + [log] + [f"Warning: {n}" for n in notes]}

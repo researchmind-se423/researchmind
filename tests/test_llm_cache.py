@@ -79,3 +79,33 @@ def test_retry_waits_for_the_requested_delay():
     assert llm._wait(State()) == 39
     assert llm.is_daily_quota(RuntimeError("GenerateRequestsPerDayPerProjectPerModel"))
     assert not llm.is_daily_quota(RuntimeError("GenerateRequestsPerMinutePerProjectPerModel"))
+
+
+def test_usage_counter_and_model_choice(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())
+    assert llm.remaining("gemini-flash") == config.MODELS["gemini-flash"]["limit"]
+    llm._count("gemini")
+    llm._count("gemini")
+    assert llm.used_today("gemini") == 2
+    assert llm.remaining("gemini-flash") == config.MODELS["gemini-flash"]["limit"] - 2
+    llm._EXHAUSTED.add(f"gemini_lite:{config.GEMINI_FALLBACK_MODEL}")
+    assert llm.remaining("gemini-lite") == 0
+    llm.set_model("gemini-lite")
+    assert config.LLM_PROVIDER == "gemini_lite" and llm.current_model() == "gemini-lite"
+    llm.reset_served()
+    llm.SERVED.update({"gemini_lite", "gemini"})
+    assert "Flash" in llm.fallback_note()
+    llm.reset_served()
+    llm.SERVED.add("gemini_lite")
+    assert llm.fallback_note() == ""
+
+
+def test_exhausted_models_survive_a_restart(monkeypatch):
+    import config
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())
+    llm.mark_exhausted(f"gemini:{config.GEMINI_MODEL}")
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())  # a new process: only the usage file remembers
+    assert f"gemini:{config.GEMINI_MODEL}" in llm.exhausted()
+    assert llm.remaining("gemini-flash") == 0

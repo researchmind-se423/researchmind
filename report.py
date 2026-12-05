@@ -5,7 +5,7 @@ from pathlib import Path
 
 from state import Paper, ResearchState
 
-_CITE = re.compile(r"\[((?:arxiv|oa|s2):[^\]]+)\]")
+_CITE = re.compile(r"\[((?:arxiv|oa|s2|user):[^\]]+)\]")
 
 
 def paper_url(paper_id: str) -> str | None:

@@ -2,6 +2,8 @@
 import hashlib
 import json
 import re
+import threading
+from datetime import date
 
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
@@ -13,6 +15,10 @@ _CACHE.mkdir(exist_ok=True)
 # Models whose daily quota ran out in this process: skipped until restart, so every call does not
 # waste time retrying a model that will fail anyway.
 _EXHAUSTED: set[str] = set()
+_USAGE = config.CACHE_DIR / "usage.json"
+_USAGE_LOCK = threading.Lock()
+# Providers that answered since the last reset_served(): shows the UI when a fallback took over.
+SERVED: set[str] = set()
 _RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
 
 
@@ -90,23 +96,26 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
         call, get_key, get_model = _PROVIDERS[name]
         if not get_key():
             continue
-        if f"{name}:{get_model()}" in _EXHAUSTED:
+        path = _CACHE / f"{_key(name, get_model(), system, prompt, json_mode)}.txt"
+        if path.exists():  # cached answers cost no quota, so they are used even for exhausted models
+            SERVED.add(name)
+            return path.read_text(encoding="utf-8")
+        if f"{name}:{get_model()}" in exhausted():
             last_err = RuntimeError(f"{name} ({get_model()}) daily quota exhausted")
             continue
-        path = _CACHE / f"{_key(name, get_model(), system, prompt, json_mode)}.txt"
-        if path.exists():
-            return path.read_text(encoding="utf-8")
         try:
             out = call(system, prompt, json_mode)
         except Exception as e:  # rate limit, network error etc. -> try the next provider
             last_err = e
             if is_daily_quota(e):
-                _EXHAUSTED.add(f"{name}:{get_model()}")
+                mark_exhausted(f"{name}:{get_model()}")
             continue
         if not out.strip():  # do not cache an empty answer, try the next provider
             last_err = RuntimeError(f"{name} returned an empty answer")
             continue
         path.write_text(out, encoding="utf-8")
+        _count(name)
+        SERVED.add(name)
         return out
     raise RuntimeError(f"No LLM provider worked (are the keys in .env?): {last_err}")
 
@@ -122,3 +131,79 @@ def generate_json(prompt: str, system: str = "") -> dict | list:
         if m:
             return json.loads(m.group(0))
         raise
+
+
+# ---------------------------------------------------------------- model choice and usage counter
+
+def _read_usage() -> dict:
+    try:
+        data = json.loads(_USAGE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get("date") == date.today().isoformat() else {}
+
+
+def _count(provider: str) -> None:
+    """Counts one real API call (cache hits are free) for today's usage."""
+    with _USAGE_LOCK:
+        data = _read_usage() or {"date": date.today().isoformat()}
+        data[provider] = int(data.get(provider, 0)) + 1
+        _USAGE.write_text(json.dumps(data), encoding="utf-8")
+
+
+def used_today(provider: str) -> int:
+    return int(_read_usage().get(provider, 0))
+
+
+def remaining(model_id: str) -> int:
+    """Estimated requests left today for a model of config.MODELS (0 if its daily quota ran out)."""
+    m = config.MODELS[model_id]
+    name = m["provider"]
+    if f"{name}:{_PROVIDERS[name][2]()}" in exhausted():
+        return 0
+    return max(0, m["limit"] - used_today(name))
+
+
+def has_key(model_id: str) -> bool:
+    return bool(_PROVIDERS[config.MODELS[model_id]["provider"]][1]())
+
+
+def set_model(model_id: str) -> None:
+    """Makes the model the first choice; the others stay as automatic fallbacks."""
+    if model_id in config.MODELS:
+        config.LLM_PROVIDER = config.MODELS[model_id]["provider"]
+
+
+def current_model() -> str:
+    return config.PROVIDER_TO_MODEL.get(config.LLM_PROVIDER, "gemini-flash")
+
+
+def reset_served() -> None:
+    SERVED.clear()
+
+
+def fallback_note() -> str:
+    """'Gemini 3.5 Flash was unavailable; Flash-Lite answered instead.' or '' if the choice was used."""
+    chosen = config.LLM_PROVIDER
+    others = [p for p in SERVED if p != chosen]
+    if not others:
+        return ""
+    names = ", ".join(config.MODELS[config.PROVIDER_TO_MODEL[p]]["short"] for p in others
+                      if p in config.PROVIDER_TO_MODEL)
+    head = config.MODELS[current_model()]["name"]
+    return (f"{head} was not available for every request; {names} answered "
+            f"{'some' if chosen in SERVED else 'all'} of them automatically.")
+
+
+def mark_exhausted(key: str) -> None:
+    """Remembers a model whose daily quota ran out, in this process and in today's usage file
+    (so a restart of the app does not try it again today)."""
+    _EXHAUSTED.add(key)
+    with _USAGE_LOCK:
+        data = _read_usage() or {"date": date.today().isoformat()}
+        data["exhausted"] = sorted(set(data.get("exhausted", [])) | {key})
+        _USAGE.write_text(json.dumps(data), encoding="utf-8")
+
+
+def exhausted() -> set[str]:
+    return _EXHAUSTED | set(_read_usage().get("exhausted", []))

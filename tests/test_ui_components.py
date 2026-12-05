@@ -44,3 +44,26 @@ def test_agents_from_log():
     assert agents["ingest"]["lines"] == log[3:5] and len(agents["writer"]["lines"]) == 2
     html = c.pipeline_html(agents, 65, True)
     assert "7 of 7 agents complete" in html and "16 claims" in html
+
+
+def test_group_runs_and_labels():
+    from datetime import datetime
+    now = datetime(2026, 12, 5, 12)
+    runs = [{"question": "Contrastive learning?", "created": "2026-12-05T10:43:00"},
+            {"question": "GNN traffic", "created": "2026-12-04T16:18:00"},
+            {"question": "Old one", "created": "2026-01-01T09:00:00"}]
+    groups = c.group_runs(runs, now=now)
+    assert list(groups) == ["Today", "Yesterday", "Older"]
+    assert list(c.group_runs(runs, "gnn", now)) == ["Yesterday"]
+    assert c.run_time_label("2026-12-05T10:43:00", "Today") == "10:43"
+    assert c.run_time_label("2026-01-01T09:00:00", "Older") == "01 Jan"
+
+
+def test_messages_cite_and_escape():
+    papers = [Paper(paper_id="arxiv:1", title="A")]
+    html = c.message_html({"role": "assistant", "text": "Loss <x> works [arxiv:1].",
+                           "counts": {"supported": 2, "partial": 1}}, papers)
+    assert '<span class="rm-cite">[1]</span>' in html and "&lt;x&gt;" in html and "3 claims" in html
+    assert "Insufficient" in c.message_html({"role": "assistant", "text": "no", "insufficient": True}, papers)
+    assert "You" in c.message_html({"role": "user", "text": "<q>"}, papers)
+    assert c.pipeline_label({}, 77) == "Research complete · 7/7 agents · 1:17"
