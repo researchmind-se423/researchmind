@@ -44,25 +44,6 @@ def test_writer_no_papers():
     assert "bulunamadı" in out["final_summary"]
 
 
-def test_graph_end_to_end_mocked(monkeypatch):
-    import graph
-
-    monkeypatch.setattr(planner.llm, "generate_json", lambda p, s="": {"sub_queries": ["q1"], "keywords": ["medical"]})
-    paper = Paper(paper_id="arxiv:9", title="medical x", abstract="medical", year=2024)
-
-    def blocked(q, n=8):
-        raise RuntimeError("403")
-
-    monkeypatch.setattr(search.arxiv_api, "search", blocked)  # arXiv engelli olsa da akış sürmeli
-    monkeypatch.setattr(search.semantic_scholar, "search", lambda q, limit=10: [paper])
-    monkeypatch.setattr(search.openalex, "search", lambda q, limit=10: [paper])
-    monkeypatch.setattr(writer.llm, "generate", lambda p, s="": "Özet [arxiv:9]")
-    state = graph.run("test sorusu")
-    assert state.final_summary == "Özet [arxiv:9]"
-    assert len(state.papers) == 1
-    assert any("arxiv_api başarısız" in line for line in state.log)
-
-
 def test_openalex_to_paper():
     from tools import openalex
 

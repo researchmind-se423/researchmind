@@ -24,6 +24,14 @@ def main():
     print(state.comparison_table or "(yok)")
     print("\n== Özet ==")
     print(state.final_summary)
+    if state.verdicts:
+        print("\n== Doğrulama (Critic) ==")
+        labels = {v.claim_id: v for v in state.verdicts}
+        for c in state.claims:
+            v = labels.get(c.claim_id)
+            if v:
+                reason = f" ({v.reason})" if v.label != "supported" else ""
+                print(f"  [{v.label}] {c.text}{reason}")
 
 
 if __name__ == "__main__":

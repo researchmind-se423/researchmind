@@ -38,6 +38,7 @@ class Claim(BaseModel):
     claim_id: int
     text: str
     chunk_ids: list[str] = []           # bu iddiayı destekleyen kaynak pasajlar
+    paragraph: int = 1                  # özette hangi paragrafta yer aldığı
 
 
 class Verdict(BaseModel):
