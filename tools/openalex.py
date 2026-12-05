@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import time
 
 import requests
 
@@ -59,13 +60,24 @@ def search(query: str, limit: int = 10) -> list[Paper]:
     cache_file = _CACHE / f"{hashlib.sha256(f'{query}|{limit}'.encode()).hexdigest()}.json"
     if cache_file.exists():
         return [Paper(**p) for p in json.loads(cache_file.read_text(encoding="utf-8"))]
-    resp = requests.get(
-        API_URL,
-        params={"search": query, "per-page": limit, "select": SELECT},
-        headers={"User-Agent": "ResearchMind-course-project"},
-        timeout=30,
-    )
-    resp.raise_for_status()
+    for attempt in range(3):  # geçici limit (429) / sunucu hatası (5xx) -> bekleyip tekrar dene
+        try:
+            resp = requests.get(
+                API_URL,
+                params={"search": query, "per-page": limit, "select": SELECT},
+                headers={"User-Agent": "ResearchMind-course-project"},
+                timeout=30,
+            )
+        except requests.ConnectionError:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+            continue
+        if (resp.status_code == 429 or resp.status_code >= 500) and attempt < 2:
+            time.sleep(2 * (attempt + 1))
+            continue
+        resp.raise_for_status()
+        break
     papers = [p for p in (to_paper(w) for w in resp.json().get("results", [])) if p]
     cache_file.write_text(json.dumps([p.model_dump() for p in papers], ensure_ascii=False), encoding="utf-8")
     return papers

@@ -45,10 +45,13 @@ def search(query: str, limit: int = 10) -> list[Paper]:
     if config.SEMANTIC_SCHOLAR_API_KEY:
         headers["x-api-key"] = config.SEMANTIC_SCHOLAR_API_KEY
     params = {"query": query, "limit": limit, "fields": FIELDS}
-    for attempt in range(4):  # 429 (limit) durumunda bekleyip tekrar dene
+    # Anahtarsız paylaşımlı limit neredeyse hep dolu: uzun bekleme yerine hızlıca vazgeç.
+    attempts = 4 if config.SEMANTIC_SCHOLAR_API_KEY else 2
+    for attempt in range(attempts):  # 429 (limit) durumunda bekleyip tekrar dene
         resp = requests.get(API_URL, params=params, headers=headers, timeout=30)
         if resp.status_code == 429:
-            time.sleep(3 * (attempt + 1))
+            if attempt < attempts - 1:
+                time.sleep(3 * (attempt + 1) if config.SEMANTIC_SCHOLAR_API_KEY else 1)
             continue
         resp.raise_for_status()
         break

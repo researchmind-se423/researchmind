@@ -17,7 +17,7 @@ def _key(provider: str, model: str, system: str, prompt: str, json_mode: bool) -
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=30), reraise=True)
-def _call_gemini(system: str, prompt: str, json_mode: bool) -> str:
+def _call_gemini(system: str, prompt: str, json_mode: bool, model: str | None = None) -> str:
     from google import genai
     from google.genai import types
 
@@ -27,7 +27,7 @@ def _call_gemini(system: str, prompt: str, json_mode: bool) -> str:
         response_mime_type="application/json" if json_mode else None,
         temperature=0.2,
     )
-    resp = client.models.generate_content(model=config.GEMINI_MODEL, contents=prompt, config=cfg)
+    resp = client.models.generate_content(model=model or config.GEMINI_MODEL, contents=prompt, config=cfg)
     return resp.text or ""
 
 
@@ -50,6 +50,12 @@ def _call_groq(system: str, prompt: str, json_mode: bool) -> str:
 _PROVIDERS = {
     "gemini": (_call_gemini, lambda: config.GEMINI_API_KEY, lambda: config.GEMINI_MODEL),
     "groq": (_call_groq, lambda: config.GROQ_API_KEY, lambda: config.GROQ_MODEL),
+    # Groq anahtarı yoksa da bir yedek olsun: aynı Gemini anahtarı, ayrı kotalı hafif model.
+    "gemini_lite": (
+        lambda s, p, j: _call_gemini(s, p, j, model=config.GEMINI_FALLBACK_MODEL),
+        lambda: config.GEMINI_API_KEY,
+        lambda: config.GEMINI_FALLBACK_MODEL,
+    ),
 }
 
 
@@ -69,13 +75,22 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
         except Exception as e:  # limit, ağ hatası vb. -> yedeğe geç
             last_err = e
             continue
+        if not out.strip():  # boş cevabı cache'leme, yedeği dene
+            last_err = RuntimeError(f"{name} boş cevap döndürdü")
+            continue
         path.write_text(out, encoding="utf-8")
         return out
     raise RuntimeError(f"Hiçbir LLM sağlayıcısı çalışmadı (anahtarlar .env'de mi?): {last_err}")
 
 
 def generate_json(prompt: str, system: str = "") -> dict | list:
-    """JSON döndürür; model kod bloğu eklese bile ayıklar."""
+    """JSON döndürür; model kod bloğu ya da açıklama eklese bile ayıklar. Olmazsa ValueError."""
     text = generate(prompt, system, json_mode=True).strip()
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"[\[{].*[\]}]", text, re.S)  # metnin içindeki ilk JSON bloğu
+        if m:
+            return json.loads(m.group(0))
+        raise

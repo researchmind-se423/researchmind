@@ -4,7 +4,7 @@ from state import ResearchState
 
 SYSTEM = (
     "You are a research planning assistant. Given a research question, produce search queries "
-    "for the arXiv API. Queries must be in English, short (3-8 words), and cover different "
+    "for academic search engines (OpenAlex, Semantic Scholar, arXiv). Queries must be in English, short (3-8 words), and cover different "
     "aspects of the question."
 )
 
@@ -15,7 +15,12 @@ def planner_node(state: ResearchState) -> dict:
         'Return JSON: {"sub_queries": [3 to 4 distinct search queries], '
         '"keywords": [5 to 8 important keywords]}'
     )
-    data = llm.generate_json(prompt, SYSTEM)
+    try:
+        data = llm.generate_json(prompt, SYSTEM)
+    except ValueError:  # bozuk JSON -> soruyu olduğu gibi kullan
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
     sub_queries = [q for q in data.get("sub_queries", []) if isinstance(q, str) and q.strip()][:4]
     keywords = [k for k in data.get("keywords", []) if isinstance(k, str) and k.strip()][:8]
     if not sub_queries:  # LLM boş döndürürse soruyu olduğu gibi kullan

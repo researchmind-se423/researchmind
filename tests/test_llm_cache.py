@@ -35,3 +35,16 @@ def test_fallback_to_second_provider(tmp_path, monkeypatch):
     monkeypatch.setitem(llm._PROVIDERS, "gemini", (broken, lambda: "k", lambda: "m"))
     monkeypatch.setitem(llm._PROVIDERS, "groq", (lambda s, p, j: "yedek", lambda: "k", lambda: "m"))
     assert llm.generate("x") == "yedek"
+
+
+def test_fallback_to_gemini_lite_without_groq(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+
+    def limited(system, prompt, json_mode):
+        raise RuntimeError("429 quota")
+
+    monkeypatch.setitem(llm._PROVIDERS, "gemini", (limited, lambda: "k", lambda: "flash"))
+    monkeypatch.setitem(llm._PROVIDERS, "groq", (limited, lambda: "", lambda: "m"))  # anahtar yok
+    monkeypatch.setitem(llm._PROVIDERS, "gemini_lite", (lambda s, p, j: "lite", lambda: "k", lambda: "lite"))
+    assert llm.generate("x") == "lite"
