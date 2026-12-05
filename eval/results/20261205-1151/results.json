@@ -1,0 +1,819 @@
+[
+  {
+    "question": "How is contrastive learning used for medical image segmentation with limited labels?",
+    "seconds": 8.4,
+    "papers": 6,
+    "full_text": 5,
+    "revisions": 1,
+    "critic_rounds": [
+      {
+        "supported": 6,
+        "partial": 3,
+        "unsupported": 0
+      },
+      {
+        "supported": 9,
+        "partial": 0,
+        "unsupported": 0
+      }
+    ],
+    "first_draft_support": 0.667,
+    "final_support": 1.0,
+    "dropped_claims": 0,
+    "final_claims": 9,
+    "independent": {
+      "counts": {
+        "supported": 9,
+        "partial": 0,
+        "unsupported": 0
+      },
+      "undecided": 0,
+      "verdicts": [
+        {
+          "claim_id": 1,
+          "label": "supported",
+          "reason": "The passages state that adapting contrastive learning with freely available meta-labels improves medical image segmentation performance when labeled data/unlabeled data is scarce."
+        },
+        {
+          "claim_id": 2,
+          "label": "supported",
+          "reason": "The passages confirm that self-paced learning is used to discriminate useful labels from noise, and the self-paced contrastive learning method is used during pre-training as well as regularization in training."
+        },
+        {
+          "claim_id": 3,
+          "label": "supported",
+          "reason": "The text states that combining the approach with multiple meta-data and Mean Teacher is effective, and that using a single scan, the method can approach fully supervised training."
+        },
+        {
+          "claim_id": 4,
+          "label": "supported",
+          "reason": "The passage details that pseudo-labels generated from SemiSL aid contrastive learning, and an inter-patch semantic disparity mapping using average patch entropy is employed for guided sampling."
+        },
+        {
+          "claim_id": 5,
+          "label": "supported",
+          "reason": "The abstract explicitly mentions contrasting strategies leveraging structural similarity across volumetric images (domain-specific global) and a local version of contrastive loss for per-pixel segmentation."
+        },
+        {
+          "claim_id": 6,
+          "label": "supported",
+          "reason": "The text states that when combined with a simple data augmentation technique, the method reaches within 8% of benchmark performance using only two labeled MRI volumes."
+        },
+        {
+          "claim_id": 7,
+          "label": "supported",
+          "reason": "The passages confirm the framework incorporates geometric priors built on point clouds and contrastive similarity into a weakly-supervised segmentation framework using bounding box annotations."
+        },
+        {
+          "claim_id": 8,
+          "label": "supported",
+          "reason": "The abstract states that contrastive similarity encourages organ pixels to gather around in the contrastive embedding space to better distinguish low-contrast tissues, making up for the poor representation of gray space."
+        },
+        {
+          "claim_id": 9,
+          "label": "supported",
+          "reason": "The passages explicitly state that the proposed weakly-supervised segmentation framework incorporating geometric priors and contrastive similarity is superior to state-of-the-art weakly-supervised methods on the LiTS 2017 Challenge, KiTS 2021 Challenge, and LPBA40 datasets."
+        }
+      ]
+    },
+    "independent_support": 1.0,
+    "relevance": {
+      "system": {
+        "mean": 1.333,
+        "relevant_at_k": 0.667,
+        "highly_relevant_at_k": 0.667
+      },
+      "lexical_only": {
+        "mean": 1.167,
+        "relevant_at_k": 0.667,
+        "highly_relevant_at_k": 0.5
+      },
+      "semantic": {
+        "mean": 1.667,
+        "relevant_at_k": 0.833,
+        "highly_relevant_at_k": 0.833
+      }
+    },
+    "relevance_scores": {
+      "arxiv:2107.13741": 2,
+      "oa:W4386065420": 2,
+      "arxiv:2302.02125": 2,
+      "arxiv:2006.10511": 2,
+      "arxiv:2004.04668": 0,
+      "arxiv:2307.15872": 0,
+      "arxiv:2203.02048": 1,
+      "arxiv:2412.01496": 0,
+      "arxiv:2109.07407": 2
+    },
+    "baseline": {
+      "references": [
+        {
+          "title": "SimCLR: A simple framework for contrastive learning of visual representations",
+          "year": 2020,
+          "match": 0.952,
+          "exists": true
+        },
+        {
+          "title": "ContraNorm: A contrastive learning perspective on normalization and weight decay",
+          "year": 2022,
+          "match": 0.75,
+          "exists": false
+        },
+        {
+          "title": "Medical SAM Adapter: Adapting Segment Anything Model for Medical Image Segmentation",
+          "year": 2023,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Self-supervised contrastive learning for medical image segmentation",
+          "year": 2021,
+          "match": 0.838,
+          "exists": false
+        },
+        {
+          "title": "Dense contrastive learning for self-supervised visual pre-training",
+          "year": 2021,
+          "match": 1.0,
+          "exists": true
+        }
+      ],
+      "exist_rate": 0.6
+    },
+    "log": [
+      "Planner: 4 alt sorgu, 7 anahtar kelime",
+      "Search: 53 sonuç -> 6 makale seçildi",
+      "Uyarı: semantic_scholar başarısız: RuntimeError",
+      "Reader: 5/6 makale tam metin, 273 chunk",
+      "Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: oa:W4386065420",
+      "Reader: 6 makaleden bilgi çıkarıldı (29/30 alan dolu, embedding: transformers)",
+      "Comparison: 6 makalelik tablo, 3 gözlem (LLM ile kısaltıldı)",
+      "Writer (ilk taslak): 9 iddia, 24 pasajdan",
+      "Critic: 6 destekli, 3 kısmen, 0 desteksiz / 9 iddia -> Writer'a revizyona gönderildi",
+      "Writer (revizyon 1): 9 iddia, 24 pasajdan",
+      "Critic: 9 destekli, 0 kısmen, 0 desteksiz / 9 iddia"
+    ]
+  },
+  {
+    "question": "What retrieval-augmented generation methods reduce hallucination in LLMs?",
+    "seconds": 43.7,
+    "papers": 6,
+    "full_text": 4,
+    "revisions": 1,
+    "critic_rounds": [
+      {
+        "supported": 7,
+        "partial": 1,
+        "unsupported": 0
+      },
+      {
+        "supported": 8,
+        "partial": 0,
+        "unsupported": 0
+      }
+    ],
+    "first_draft_support": 0.875,
+    "final_support": 1.0,
+    "dropped_claims": 0,
+    "final_claims": 8,
+    "independent": {
+      "counts": {
+        "supported": 8,
+        "partial": 0,
+        "unsupported": 0
+      },
+      "undecided": 0,
+      "verdicts": [
+        {
+          "claim_id": 1,
+          "label": "supported",
+          "reason": "The passages state that RAG leverages information retrieval and generative models to enhance real-time and domain-specific knowledge handling, while mitigating hallucinations in LLMs."
+        },
+        {
+          "claim_id": 2,
+          "label": "supported",
+          "reason": "The passage confirms that Basic RAG uses a retrieve-then-generate pipeline, and other methods like Self-RAG and Corrective RAG modify this process to improve factual reliability."
+        },
+        {
+          "claim_id": 3,
+          "label": "supported",
+          "reason": "The passage explicitly states that Self-RAG adds a self-reflection process allowing the model to decide if retrieval is necessary and whether there is sufficient evidence support."
+        },
+        {
+          "claim_id": 4,
+          "label": "supported",
+          "reason": "The passage notes that Corrective RAG focuses on retrieval quality by checking and correcting poor retrieved content prior to generation."
+        },
+        {
+          "claim_id": 5,
+          "label": "supported",
+          "reason": "The passage details that Hyper-RAG uses a hypergraph-driven structure to capture pairwise and beyond-pairwise correlations in domain-specific knowledge to mitigate hallucinations, and provides the exact comparative performance statistics."
+        },
+        {
+          "claim_id": 6,
+          "label": "supported",
+          "reason": "The passage states that implementing RAG in enterprise applications significantly reduces structured-output hallucinations and improves out-of-domain generalization, and mentions the retriever encoder."
+        },
+        {
+          "claim_id": 7,
+          "label": "supported",
+          "reason": "The passage indicates that THaMES integrates automated test set generation with adaptable mitigation strategies including ICL, RAG, and PEFT."
+        },
+        {
+          "claim_id": 8,
+          "label": "supported",
+          "reason": "The passages support that commercial models like GPT-4o benefit more from RAG, while open-weight models like Llama-3.1-8B-Instruct gain from ICL and that fine-tuning (PEFT) significantly enhances performance."
+        }
+      ]
+    },
+    "independent_support": 1.0,
+    "relevance": {
+      "system": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      },
+      "lexical_only": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      },
+      "semantic": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      }
+    },
+    "relevance_scores": {
+      "oa:W4408145721": 2,
+      "arxiv:2504.08758": 2,
+      "arxiv:2404.08189": 2,
+      "arxiv:2409.11353": 1,
+      "arxiv:2309.15217": 1,
+      "oa:W7226035287": 2,
+      "arxiv:2401.15884": 2,
+      "s2:597c6839f02eb4e5777b7053d45dc154458e4e02": 2,
+      "arxiv:2510.22344": 2
+    },
+    "baseline": {
+      "references": [
+        {
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Teaching Language Models to Support Answers with Verification",
+          "year": 2022,
+          "match": 0.896,
+          "exists": true
+        },
+        {
+          "title": "Active Retrieval Augmented Generation",
+          "year": 2023,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2024,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "RET-LLM: Towards a General Read-Write Memory for Large Language Models",
+          "year": 2023,
+          "match": 1.0,
+          "exists": true
+        }
+      ],
+      "exist_rate": 1.0
+    },
+    "log": [
+      "Planner: 4 alt sorgu, 7 anahtar kelime",
+      "Search: 68 sonuç -> 6 makale seçildi",
+      "Uyarı: semantic_scholar başarısız: RuntimeError",
+      "Reader: 4/6 makale tam metin, 146 chunk",
+      "Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: oa:W4408145721, oa:W7226035287",
+      "Reader: 6 makaleden bilgi çıkarıldı (25/30 alan dolu, embedding: transformers)",
+      "Comparison: 6 makalelik tablo, 3 gözlem (LLM ile kısaltıldı)",
+      "Writer (ilk taslak): 8 iddia, 24 pasajdan",
+      "Critic: 7 destekli, 1 kısmen, 0 desteksiz / 8 iddia -> Writer'a revizyona gönderildi",
+      "Writer (revizyon 1): 8 iddia, 24 pasajdan",
+      "Critic: 8 destekli, 0 kısmen, 0 desteksiz / 8 iddia"
+    ]
+  },
+  {
+    "question": "How are graph neural networks applied to traffic forecasting?",
+    "seconds": 111.4,
+    "papers": 6,
+    "full_text": 3,
+    "revisions": 0,
+    "critic_rounds": [
+      {
+        "supported": 4,
+        "partial": 0,
+        "unsupported": 0
+      }
+    ],
+    "first_draft_support": 1.0,
+    "final_support": 1.0,
+    "dropped_claims": 0,
+    "final_claims": 4,
+    "independent": {
+      "counts": {
+        "supported": 4,
+        "partial": 0,
+        "unsupported": 0
+      },
+      "undecided": 0,
+      "verdicts": [
+        {
+          "claim_id": 1,
+          "label": "supported",
+          "reason": "The passages state that graph neural networks have emerged as state-of-the-art traffic forecasting solutions because they directly process graph data and leverage spatial dependencies in traffic systems."
+        },
+        {
+          "claim_id": 2,
+          "label": "supported",
+          "reason": "The passages confirm that TGC-LSTM models traffic networks using physical topology and incorporates L1 and L2 regularization terms to enhance interpretability and recognize influential road segments."
+        },
+        {
+          "claim_id": 3,
+          "label": "supported",
+          "reason": "The passages detail specialized GNN variants addressing pivotal nodes, noise/missing values using Gaussian representations, and utilizing real-time open-government data."
+        },
+        {
+          "claim_id": 4,
+          "label": "supported",
+          "reason": "The passages demonstrate across multiple datasets that GNN approaches outperform traditional methods like ARIMA and Historical Average using metrics such as MAE, MAPE, and RMSE."
+        }
+      ]
+    },
+    "independent_support": 1.0,
+    "relevance": {
+      "system": {
+        "mean": 2.0,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 1.0
+      },
+      "lexical_only": {
+        "mean": 2.0,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 1.0
+      },
+      "semantic": {
+        "mean": 2.0,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 1.0
+      }
+    },
+    "relevance_scores": {
+      "oa:W4393159807": 2,
+      "oa:W4323314209": 2,
+      "arxiv:1802.07007": 2,
+      "oa:W4362733507": 2,
+      "oa:W4387641291": 2,
+      "arxiv:2104.13096": 2,
+      "oa:W4386857728": 2,
+      "arxiv:2011.11004": 2
+    },
+    "baseline": {
+      "references": [
+        {
+          "title": "Spatial-Temporal Graph Convolutional Networks: A Deep Learning Framework for Traffic Forecasting",
+          "year": 2018,
+          "match": 0.984,
+          "exists": true
+        },
+        {
+          "title": "Attention Based Spatial-Temporal Graph Convolutional Networks for Traffic Flow Forecasting",
+          "year": 2019,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Connecting the Dots: Multivariate Time Series Forecasting with Graph Neural Networks",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Spatial-Temporal Fusion Graph Neural Networks for Traffic Flow Forecasting",
+          "year": 2021,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "A Decentralized Neural Network for Traffic Forecasting",
+          "year": 2022,
+          "match": 0.662,
+          "exists": false
+        }
+      ],
+      "exist_rate": 0.8
+    },
+    "log": [
+      "Planner: 4 alt sorgu, 7 anahtar kelime",
+      "Search: 67 sonuç -> 6 makale seçildi",
+      "Uyarı: semantic_scholar başarısız: RuntimeError",
+      "Reader: 3/6 makale tam metin, 111 chunk",
+      "Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: oa:W4323314209, oa:W4362733507, oa:W4387641291",
+      "Reader: 6 makaleden bilgi çıkarıldı (27/30 alan dolu, embedding: transformers)",
+      "Comparison: 6 makalelik tablo, 3 gözlem (LLM ile kısaltıldı)",
+      "Writer (ilk taslak): 4 iddia, 22 pasajdan",
+      "Critic: 4 destekli, 0 kısmen, 0 desteksiz / 4 iddia"
+    ]
+  },
+  {
+    "question": "What techniques make transformer inference more efficient on long sequences?",
+    "seconds": 135.4,
+    "papers": 6,
+    "full_text": 5,
+    "revisions": 0,
+    "critic_rounds": [
+      {
+        "supported": 6,
+        "partial": 0,
+        "unsupported": 0
+      }
+    ],
+    "first_draft_support": 1.0,
+    "final_support": 1.0,
+    "dropped_claims": 0,
+    "final_claims": 6,
+    "independent": {
+      "counts": {
+        "supported": 6,
+        "partial": 0,
+        "unsupported": 0
+      },
+      "undecided": 0,
+      "verdicts": [
+        {
+          "claim_id": 1,
+          "label": "supported",
+          "reason": "The passages explicitly state that transformers encounter computational challenges on long sequences because self-attention complexity grows quadratically with sequence length."
+        },
+        {
+          "claim_id": 2,
+          "label": "supported",
+          "reason": "The passages state that the authors developed a model to select multi-dimensional partitioning techniques optimized for TPU v4, combined with int8 weight quantization and multiquery attention to scale up context lengths."
+        },
+        {
+          "claim_id": 3,
+          "label": "supported",
+          "reason": "The passages describe the METAL approach as an algorithm-architecture co-optimized approach on FPGAs that eliminates inner-loop data dependencies and achieves high normalized throughput."
+        },
+        {
+          "claim_id": 4,
+          "label": "supported",
+          "reason": "The passages discuss FlexPrefill and SPARSEK Attention as mechanisms that dynamically adjust sparse patterns or select a constant number of key-value pairs to reduce computational overhead."
+        },
+        {
+          "claim_id": 5,
+          "label": "supported",
+          "reason": "The passages detail Continuous-Time Attention, which infuses PDEs into the attention mechanism to evolve weights continuously, smoothing noise and strengthening dependencies after an initial sparse or kernel approximation phase."
+        },
+        {
+          "claim_id": 6,
+          "label": "supported",
+          "reason": "The passages state that the LRA benchmark is a systematic and unified benchmark proposed to evaluate model quality and performance across various efficient Transformer models under long-context scenarios."
+        }
+      ]
+    },
+    "independent_support": 1.0,
+    "relevance": {
+      "system": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      },
+      "lexical_only": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      },
+      "semantic": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      }
+    },
+    "relevance_scores": {
+      "arxiv:2211.05102": 2,
+      "arxiv:2502.20766": 2,
+      "arxiv:2505.20666": 1,
+      "arxiv:2011.04006": 1,
+      "arxiv:2406.16747": 2,
+      "oa:W4413361525": 2,
+      "arxiv:2512.16615": 1,
+      "arxiv:2601.16515": 2,
+      "arxiv:2404.07143": 2,
+      "s2:c3c469b8d3392aa1117e1d82bd3357d2c12d87ce": 2
+    },
+    "baseline": {
+      "references": [
+        {
+          "title": "BigBird: Transformers for longer sequences",
+          "year": 2020,
+          "match": 0.988,
+          "exists": true
+        },
+        {
+          "title": "Reformer: The efficient transformer",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Transformers are RNNs: Fast autoregressive transformers with linear attention",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "FlashAttention: Fast and memory-efficient exact attention with IO-awareness",
+          "year": 2022,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Medusa: Simple LLM inference acceleration framework with multiple decoding heads",
+          "year": 2024,
+          "match": 1.0,
+          "exists": true
+        }
+      ],
+      "exist_rate": 1.0
+    },
+    "log": [
+      "Planner: 4 alt sorgu, 8 anahtar kelime",
+      "Search: 71 sonuç -> 6 makale seçildi",
+      "Uyarı: semantic_scholar başarısız: RuntimeError",
+      "Reader: 5/6 makale tam metin, 208 chunk",
+      "Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: oa:W4413361525",
+      "Reader: 6 makaleden bilgi çıkarıldı (28/30 alan dolu, embedding: transformers)",
+      "Comparison: 6 makalelik tablo, 3 gözlem (LLM ile kısaltıldı)",
+      "Writer (ilk taslak): 6 iddia, 24 pasajdan",
+      "Critic: 6 destekli, 0 kısmen, 0 desteksiz / 6 iddia"
+    ]
+  },
+  {
+    "question": "How is federated learning made robust to non-IID client data?",
+    "seconds": 103.2,
+    "papers": 6,
+    "full_text": 4,
+    "revisions": 0,
+    "critic_rounds": [
+      {
+        "supported": 4,
+        "partial": 0,
+        "unsupported": 0
+      }
+    ],
+    "first_draft_support": 1.0,
+    "final_support": 1.0,
+    "dropped_claims": 0,
+    "final_claims": 4,
+    "independent": {
+      "counts": {
+        "supported": 4,
+        "partial": 0,
+        "unsupported": 0
+      },
+      "undecided": 0,
+      "verdicts": [
+        {
+          "claim_id": 1,
+          "label": "supported",
+          "reason": "The passages explicitly mention that non-IID conditions involve variations in size, feature distribution, and class representation, leading to unstable training behavior, biased global models, slow convergence, and increased communication overhead."
+        },
+        {
+          "claim_id": 2,
+          "label": "supported",
+          "reason": "The text explicitly states that clustering-based aggregation enhances stability and fairness, personalized learning improves individual client performance, and transfer learning adapts pretrained models to imbalanced local datasets."
+        },
+        {
+          "claim_id": 3,
+          "label": "supported",
+          "reason": "The passages confirm that client adaptation uses conditional gated activation units to learn client-specific patterns alongside the global model to mitigate local feature impacts."
+        },
+        {
+          "claim_id": 4,
+          "label": "supported",
+          "reason": "The abstract explicitly states that per-batch FedAdam aggregates gradients after every batch and enables global models to use static inputs almost as well as central training, whereas communication-efficient schemes like FedAvg extract far less from them."
+        }
+      ]
+    },
+    "independent_support": 1.0,
+    "relevance": {
+      "system": {
+        "mean": 1.5,
+        "relevant_at_k": 0.833,
+        "highly_relevant_at_k": 0.667
+      },
+      "lexical_only": {
+        "mean": 1.5,
+        "relevant_at_k": 0.833,
+        "highly_relevant_at_k": 0.667
+      },
+      "semantic": {
+        "mean": 1.5,
+        "relevant_at_k": 0.833,
+        "highly_relevant_at_k": 0.667
+      }
+    },
+    "relevance_scores": {
+      "arxiv:2207.02337": 1,
+      "arxiv:2611.06064": 2,
+      "oa:W7115975209": 2,
+      "arxiv:2007.06081": 0,
+      "arxiv:2007.04806": 2,
+      "oa:W4392901776": 2,
+      "oa:W7169802654": 2,
+      "arxiv:2608.07007": 2,
+      "oa:W7117233058": 2
+    },
+    "baseline": {
+      "references": [
+        {
+          "title": "Federated Learning with Non-IID Data",
+          "year": 2018,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Federated Optimization in Heterogeneous Networks",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "SCAFFOLD: Stochastic Controlled Averaging for Federated Learning",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Clustered Federated Learning: Model-Agnostic Distributed Multitask Optimization Under Privacy Constraints",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Adaptive Federated Optimization",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        }
+      ],
+      "exist_rate": 1.0
+    },
+    "log": [
+      "Planner: 4 alt sorgu, 8 anahtar kelime",
+      "Search: 67 sonuç -> 6 makale seçildi",
+      "Uyarı: semantic_scholar başarısız: RuntimeError",
+      "Reader: 4/6 makale tam metin, 169 chunk",
+      "Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: oa:W7115975209, oa:W4392901776",
+      "Reader: 6 makaleden bilgi çıkarıldı (25/30 alan dolu, embedding: transformers)",
+      "Comparison: 6 makalelik tablo, 3 gözlem (LLM ile kısaltıldı)",
+      "Writer (ilk taslak): 4 iddia, 24 pasajdan",
+      "Critic: 4 destekli, 0 kısmen, 0 desteksiz / 4 iddia"
+    ]
+  },
+  {
+    "question": "What deep learning methods are used for detecting fake news on social media?",
+    "seconds": 102.0,
+    "papers": 6,
+    "full_text": 2,
+    "revisions": 0,
+    "critic_rounds": [
+      {
+        "supported": 6,
+        "partial": 0,
+        "unsupported": 0
+      }
+    ],
+    "first_draft_support": 1.0,
+    "final_support": 1.0,
+    "dropped_claims": 0,
+    "final_claims": 6,
+    "independent": {
+      "counts": {
+        "supported": 6,
+        "partial": 0,
+        "unsupported": 0
+      },
+      "undecided": 0,
+      "verdicts": [
+        {
+          "claim_id": 1,
+          "label": "supported",
+          "reason": "The passages state that deep learning is heavily used for detecting fake news and rumors because of automatic feature selection and its ability to surpass traditional machine learning methods."
+        },
+        {
+          "claim_id": 2,
+          "label": "supported",
+          "reason": "The passages explicitly mention a hybrid model combining convolutional and recurrent neural networks, as well as transformer models like GPT-2 and ALBERT for text-based analysis."
+        },
+        {
+          "claim_id": 3,
+          "label": "supported",
+          "reason": "The passages confirm that models trained on news content achieve better performance with sacrificed computation time, title-based models require less computation time, and N-gram vectors perform slightly better than sequence vectors."
+        },
+        {
+          "claim_id": 4,
+          "label": "supported",
+          "reason": "The passages verify that transformer-based approaches, specifically GPT-2 with advanced attention mechanisms, significantly outperform traditional DL models like LSTM and CNN in rumor detection accuracy."
+        },
+        {
+          "claim_id": 5,
+          "label": "supported",
+          "reason": "The passages state that geometric deep learning generalizes classical CNNs to graphs and allows the integration of heterogeneous social context data such as user profiles, network structures, and propagation."
+        },
+        {
+          "claim_id": 6,
+          "label": "supported",
+          "reason": "The passages explicitly state that the propagation-based geometric deep learning method achieved mean ROC AUC scores of 92.70% in URL-wise settings and 88.30% in cascade-wise settings."
+        }
+      ]
+    },
+    "independent_support": 1.0,
+    "relevance": {
+      "system": {
+        "mean": 2.0,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 1.0
+      },
+      "lexical_only": {
+        "mean": 1.667,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 0.667
+      },
+      "semantic": {
+        "mean": 2.0,
+        "relevant_at_k": 1.0,
+        "highly_relevant_at_k": 1.0
+      }
+    },
+    "relevance_scores": {
+      "oa:W3119962516": 2,
+      "oa:W3216370178": 2,
+      "oa:W3033156234": 2,
+      "arxiv:1902.06673": 2,
+      "oa:W4307907065": 2,
+      "oa:W4412646109": 2,
+      "arxiv:2409.04860": 1,
+      "oa:W4411950436": 2,
+      "oa:W3169337282": 1
+    },
+    "baseline": {
+      "references": [
+        {
+          "title": "Rumor Detection on Social Media with Bi-Directional Graph Convolutional Networks",
+          "year": 2020,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Fake News Detection on Social Media Using Geometric Deep Learning",
+          "year": 2019,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Neural News: Deep Learning for Fake News Detection",
+          "year": 2018,
+          "match": 0.609,
+          "exists": false
+        },
+        {
+          "title": "Multimodal Fake News Detection via Progressive Fusion Networks",
+          "year": 2021,
+          "match": 1.0,
+          "exists": true
+        },
+        {
+          "title": "Mining Social Media with Deep Learning for Fake News Detection",
+          "year": 2019,
+          "match": 0.607,
+          "exists": false
+        }
+      ],
+      "exist_rate": 0.6
+    },
+    "log": [
+      "Planner: 4 alt sorgu, 8 anahtar kelime",
+      "Search: 63 sonuç -> 6 makale seçildi",
+      "Uyarı: semantic_scholar başarısız: RuntimeError",
+      "Reader: 2/6 makale tam metin, 105 chunk",
+      "Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: oa:W3119962516, oa:W3216370178, oa:W3033156234, oa:W4307907065",
+      "Reader: 6 makaleden bilgi çıkarıldı (26/30 alan dolu, embedding: transformers)",
+      "Comparison: 6 makalelik tablo, 3 gözlem (LLM ile kısaltıldı)",
+      "Writer (ilk taslak): 6 iddia, 18 pasajdan",
+      "Critic: 6 destekli, 0 kısmen, 0 desteksiz / 6 iddia"
+    ]
+  }
+]
