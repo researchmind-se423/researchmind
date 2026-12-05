@@ -1,20 +1,20 @@
-"""ResearchMind değerlendirmesi.
+"""ResearchMind evaluation.
 
-Çalıştırma:  .\\.venv\\Scripts\\python.exe -m eval.run_eval [--limit N] [--questions dosya.json]
+Run:  .\\.venv\\Scripts\\python.exe -m eval.run_eval [--limit N] [--questions file.json]
 
-Teklifteki üç ölçüt:
-1. Kaynak doğruluğu
-   - Critic'in her turdaki sonuçları (ilk taslak -> son hal): revizyon döngüsünün etkisi
-   - Bağımsız yargıç: son özetteki iddialar, Writer/Critic'ten FARKLI bir modelle yeniden
-     doğrulanır (aynı modelin kendini onaylaması yanlılığını azaltmak için)
-   - Taban çizgisi: aynı soru RAG'siz, düz LLM'e sorulur; verdiği kaynakların OpenAlex'te
-     gerçekten var olup olmadığı kontrol edilir (uydurma kaynak oranı)
-2. Makale alaka düzeyi: yargıç model her makaleyi soruya göre 0-2 puanlar. Aynı aday havuzunda
-   anlamsal+sözcük sıralaması ile yalnızca sözcük sıralaması karşılaştırılır (ablasyon).
-3. Zaman: soru başına sistem süresi. Elle tarama süresi ekip tarafından ölçülüp rapora girilir.
+The three criteria from the proposal:
+1. Citation accuracy
+   - The Critic's results in every round (first draft -> final): the effect of the revision loop
+   - Independent judge: the claims of the final summary are re-verified with a DIFFERENT model than
+     the Writer/Critic (to reduce the bias of a model approving itself)
+   - Baseline: the same question is asked to a plain LLM without RAG; we check whether the
+     references it gives really exist on OpenAlex (fabricated reference rate)
+2. Paper relevance: the judge model scores each paper 0-2 against the question. On the same
+   candidate pool, semantic + keyword ranking is compared with keyword-only ranking (ablation).
+3. Time: system time per question. The manual search time is measured by the team and added to the report.
 
-Çıktılar eval/results/<tarih>/ altına yazılır: results.json, summary.md ve elle kontrol için
-claims_for_manual_check.csv, papers_for_manual_check.csv.
+Outputs go to eval/results/<date>/: results.json, summary.md and, for manual checks,
+claims_for_manual_check.csv and papers_for_manual_check.csv.
 """
 import argparse
 import csv
@@ -38,7 +38,7 @@ from state import Paper, ResearchState
 from tools import arxiv_api, openalex, semantic_scholar
 
 ROOT = Path(__file__).parent
-JUDGE_MODEL = "gemini-3.6-flash"  # Writer/Critic gemini-3.5-flash kullanıyor
+JUDGE_MODEL = "gemini-3.6-flash"  # the Writer/Critic use gemini-3.5-flash
 TITLE_MATCH = 0.85
 
 RELEVANCE_SYSTEM = (
@@ -51,7 +51,7 @@ BASELINE_SYSTEM = "You are a helpful research assistant."
 
 @contextmanager
 def using_model(model: str):
-    """Yargıç çağrıları için Gemini modelini geçici olarak değiştirir (cache anahtarı modele göre ayrı)."""
+    """Temporarily switches the Gemini model for judge calls (the cache key includes the model)."""
     old = config.GEMINI_MODEL
     config.GEMINI_MODEL = model
     try:
@@ -60,7 +60,7 @@ def using_model(model: str):
         config.GEMINI_MODEL = old
 
 
-# ------------------------------------------------------------------ yardımcılar (test edilir)
+# ------------------------------------------------------------------ helpers (tested)
 def label_counts(verdicts) -> dict[str, int]:
     out = {"supported": 0, "partial": 0, "unsupported": 0}
     for v in verdicts:
@@ -93,9 +93,9 @@ def relevance_stats(scores: list[int]) -> dict:
     }
 
 
-# ------------------------------------------------------------------ ölçümler
+# ------------------------------------------------------------------ measurements
 def run_system(question: str) -> tuple[ResearchState, float, list[dict]]:
-    """Akışı çalıştırır; Critic'in her turundaki etiket sayılarını kaydeder."""
+    """Runs the pipeline and records the Critic's label counts in every round."""
     rounds, values = [], None
     start = time.time()
     for mode, chunk in graph.build_graph().stream(ResearchState(question=question),
@@ -126,7 +126,7 @@ def judge_relevance(question: str, papers: list[Paper]) -> dict[str, int]:
 
 
 def ranking_ablation(state: ResearchState) -> tuple[list[Paper], list[Paper]]:
-    """Aynı aday havuzunu (cache'ten) iki şekilde sıralar: sözcük-yalnız ve anlamsal+sözcük."""
+    """Ranks the same candidate pool (from the cache) two ways: keyword-only and semantic + keyword."""
     pools = []
     for q in state.sub_queries:
         for fn, n in ((openalex.search, 10), (semantic_scholar.search, 10), (arxiv_api.search, 8)):
@@ -142,7 +142,7 @@ def ranking_ablation(state: ResearchState) -> tuple[list[Paper], list[Paper]]:
 
 
 def independent_verification(state: ResearchState) -> dict:
-    """Son özetteki iddiaları (desteksiz diye çıkarılanlar hariç) farklı modelle yeniden doğrular."""
+    """Re-verifies the final summary's claims (except the ones removed as unsupported) with another model."""
     dropped = {v.claim_id for v in state.verdicts if v.label == "unsupported"}
     final_claims = [c for c in state.claims if c.claim_id not in dropped]
     texts = {c.chunk_id: c.text for c in all_chunks(state)}
@@ -153,7 +153,7 @@ def independent_verification(state: ResearchState) -> dict:
 
 
 def openalex_titles(title: str) -> list[str]:
-    """Başlıkla OpenAlex araması; özetsiz kayıtlar da dahil (istemcimiz onları eler, burada elenmemeli)."""
+    """OpenAlex title search, including records without an abstract (our client drops those; here they must count)."""
     resp = requests.get(openalex.API_URL, params={"search": title, "per-page": 5, "select": "title"},
                         headers={"User-Agent": "ResearchMind-course-project"}, timeout=30)
     resp.raise_for_status()
@@ -161,7 +161,7 @@ def openalex_titles(title: str) -> list[str]:
 
 
 def baseline_no_rag(question: str) -> dict:
-    """RAG'siz düz LLM: kaynakları kendi hafızasından verir; OpenAlex'te var mı diye bakılır."""
+    """Plain LLM without RAG: gives references from memory; we check whether they exist on OpenAlex."""
     prompt = (f"Write a short literature summary (about 200 words) answering: {question}\n"
               "Cite 5 real academic papers. Return JSON: "
               '{"summary": "...", "references": [{"title": "...", "year": 2020}]}')
@@ -227,7 +227,7 @@ def evaluate(question: str) -> tuple[dict, ResearchState]:
     return result, state
 
 
-# ------------------------------------------------------------------ çıktılar
+# ------------------------------------------------------------------ outputs
 def _avg(values):
     values = [v for v in values if v is not None]
     return round(sum(values) / len(values), 3) if values else None
@@ -238,59 +238,58 @@ def _pct(v):
 
 
 def summary_markdown(results: list[dict]) -> str:
-    lines = ["# ResearchMind değerlendirme sonuçları", "",
-             f"Tarih: {datetime.now():%Y-%m-%d %H:%M} · Soru sayısı: {len(results)} · "
-             f"Sistem modeli: {config.GEMINI_MODEL} · Yargıç modeli: {JUDGE_MODEL}", ""]
+    lines = ["# ResearchMind evaluation results", "",
+             f"Date: {datetime.now():%Y-%m-%d %H:%M} · Questions: {len(results)} · "
+             f"System model: {config.GEMINI_MODEL} · Judge model: {JUDGE_MODEL}", ""]
 
-    lines += ["## 1. Kaynak doğruluğu", "",
-              "| Soru | İlk taslak destekli | Son hal destekli (Critic) | Bağımsız yargıç | Revizyon | Çıkarılan iddia | Taban çizgisi: gerçek kaynak |",
+    lines += ["## 1. Citation accuracy", "",
+              "| Question | First draft supported | Final supported (Critic) | Independent judge | Revisions | Removed claims | Baseline: real references |",
               "|---|---|---|---|---|---|---|"]
     for r in results:
         base = r["baseline"].get("exist_rate") if isinstance(r["baseline"], dict) else None
         lines.append(f"| {r['question'][:60]} | {_pct(r['first_draft_support'])} | {_pct(r['final_support'])} | "
                      f"{_pct(r['independent_support'])} | {r['revisions']} | {r['dropped_claims']} | {_pct(base)} |")
-    lines.append(f"| **Ortalama** | {_pct(_avg([r['first_draft_support'] for r in results]))} | "
+    lines.append(f"| **Average** | {_pct(_avg([r['first_draft_support'] for r in results]))} | "
                  f"{_pct(_avg([r['final_support'] for r in results]))} | "
                  f"{_pct(_avg([r['independent_support'] for r in results]))} | "
                  f"{_avg([r['revisions'] for r in results])} | "
                  f"{_avg([r['dropped_claims'] for r in results])} | "
                  f"{_pct(_avg([r['baseline'].get('exist_rate') for r in results if isinstance(r['baseline'], dict)]))} |")
     lines += ["",
-              "- *Destekli*: iddianın gösterdiği pasajlar iddiayı tam olarak söylüyor. Sistemin tüm kaynakları "
-              "arama API'lerinden geldiği için gösterdiği makaleler tanım gereği gerçektir; taban çizgisi sütunu "
-              "RAG'siz düz LLM'in verdiği kaynakların OpenAlex'te bulunma oranıdır (başlık benzerliği "
-              f"≥ {TITLE_MATCH}).", ""]
+              "- *Supported*: the passages a claim cites state the claim fully. All of the system's sources come "
+              "from the search APIs, so the papers it cites are real by construction; the baseline column is the "
+              "share of references given by a plain LLM without RAG that can be found on OpenAlex (title "
+              f"similarity ≥ {TITLE_MATCH}).", ""]
 
-    lines += ["## 2. Makale alaka düzeyi (yargıç puanı 0-2)", "",
-              "| Soru | Sistem ort. | Sistem ilgili@k | Sistem çok ilgili@k | Yalnız sözcük çok ilgili@k | Anlamsal çok ilgili@k |",
+    lines += ["## 2. Paper relevance (judge score 0-2)", "",
+              "| Question | System mean | System relevant@k | System highly relevant@k | Lexical-only highly relevant@k | Semantic highly relevant@k |",
               "|---|---|---|---|---|---|"]
     for r in results:
         s, lx, se = r["relevance"]["system"], r["relevance"]["lexical_only"], r["relevance"]["semantic"]
         lines.append(f"| {r['question'][:60]} | {s['mean'] if s['mean'] is not None else '-'} | {_pct(s['relevant_at_k'])} | "
                      f"{_pct(s['highly_relevant_at_k'])} | {_pct(lx['highly_relevant_at_k'])} | {_pct(se['highly_relevant_at_k'])} |")
-    lines.append(f"| **Ortalama** | {_avg([r['relevance']['system']['mean'] for r in results])} | "
+    lines.append(f"| **Average** | {_avg([r['relevance']['system']['mean'] for r in results])} | "
                  f"{_pct(_avg([r['relevance']['system']['relevant_at_k'] for r in results]))} | "
                  f"{_pct(_avg([r['relevance']['system']['highly_relevant_at_k'] for r in results]))} | "
                  f"{_pct(_avg([r['relevance']['lexical_only']['highly_relevant_at_k'] for r in results]))} | "
                  f"{_pct(_avg([r['relevance']['semantic']['highly_relevant_at_k'] for r in results]))} |")
-    lines += ["", "- *ilgili@k*: puanı ≥1 olan makale oranı; *çok ilgili@k*: puanı 2 olan oran (k = seçilen makale sayısı).",
-              "- Son iki sütun ablasyondur: aynı aday havuzu yalnızca sözcük örtüşmesiyle ve anlamsal+sözcük "
-              "sıralamasıyla sıralanır. Sistem sütunu çalıştırma anındaki havuzdan gelir; Semantic Scholar o an "
-              "cevap verip vermediğine göre havuz biraz farklı olabileceği için anlamsal sütundan sapabilir.", ""]
+    lines += ["", "- *relevant@k*: share of papers scored ≥1; *highly relevant@k*: share scored 2 (k = number of selected papers).",
+              "- The last two columns are an ablation: the same candidate pool ranked by keyword overlap only and by "
+              "semantic + keyword ranking. The system column comes from the pool at run time; it can differ from the "
+              "semantic column because Semantic Scholar may or may not have answered during that run.", ""]
 
-    lines += ["## 3. Süre", "",
-              "| Soru | Sistem süresi | Makale | Tam metin | Elle tarama süresi |", "|---|---|---|---|---|"]
+    lines += ["## 3. Time", "",
+              "| Question | System time | Papers | Full text | Manual search time |", "|---|---|---|---|---|"]
     for r in results:
-        lines.append(f"| {r['question'][:60]} | {r['seconds']:.0f} sn | {r['papers']} | {r['full_text']} | _ölçülecek_ |")
-    lines += ["", f"Ortalama sistem süresi: {_avg([r['seconds'] for r in results])} sn. Daha önce çalıştırılmış "
-              "sorularda arama, PDF ve LLM sonuçları cache'ten geldiği için süre kısalır; cache'siz süre için en "
-              "uzun değerler esas alınmalıdır. Elle tarama süresi ekip üyelerince aynı sorular için ölçülüp "
-              "doldurulmalıdır.", ""]
-    lines += ["## Notlar", "",
-              "- Destek oranları LLM yargısına dayanır; `claims_for_manual_check.csv` ile örnek iddialar elle "
-              "kontrol edilip bu oranlar doğrulanmalıdır.",
-              "- Semantic Scholar anahtarsız kullanıldığı için çoğu çalıştırmada limite takılıp atlanır; aday havuzu "
-              "çalıştırmadan çalıştırmaya biraz değişebilir.", ""]
+        lines.append(f"| {r['question'][:60]} | {r['seconds']:.0f} s | {r['papers']} | {r['full_text']} | _to be measured_ |")
+    lines += ["", f"Mean system time: {_avg([r['seconds'] for r in results])} s. Questions that were run before are "
+              "faster because search, PDF and LLM results come from the cache; use the longest values as the "
+              "uncached time. The manual search time is to be measured by the team for the same questions.", ""]
+    lines += ["## Notes", "",
+              "- Support rates rely on LLM judgement; sample claims should be checked by hand with "
+              "`claims_for_manual_check.csv` to confirm them.",
+              "- Semantic Scholar is used without a key, so it hits its rate limit and is skipped in most runs; the "
+              "candidate pool can vary slightly between runs.", ""]
     return "\n".join(lines)
 
 
@@ -314,7 +313,7 @@ def write_manual_check(out: Path, results: list[dict], states: list[ResearchStat
 
 
 def rebuild_summary(results_dir: Path):
-    """Kayıtlı results.json'dan summary.md'yi yeniden üretir (LLM çağrısı yapmaz)."""
+    """Rebuilds summary.md from a saved results.json (no LLM calls)."""
     results = json.loads((results_dir / "results.json").read_text(encoding="utf-8"))
     (results_dir / "summary.md").write_text(summary_markdown(results), encoding="utf-8")
 
@@ -322,8 +321,8 @@ def rebuild_summary(results_dir: Path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--questions", default=str(ROOT / "questions.json"))
-    ap.add_argument("--limit", type=int, default=0, help="yalnızca ilk N soru")
-    ap.add_argument("--rebuild", help="verilen sonuç klasörünün summary.md'sini yeniden üret")
+    ap.add_argument("--limit", type=int, default=0, help="only the first N questions")
+    ap.add_argument("--rebuild", help="rebuild summary.md of the given results folder")
     args = ap.parse_args()
     if args.rebuild:
         rebuild_summary(Path(args.rebuild))
@@ -339,19 +338,19 @@ def main():
         print(f"[{i}/{len(questions)}] {q}", flush=True)
         try:
             r, s = evaluate(q)
-        except Exception as e:  # bir soru başarısız olsa da diğerleri sürsün
-            print(f"   HATA: {type(e).__name__}: {e}", flush=True)
+        except Exception as e:  # keep going if one question fails
+            print(f"   ERROR: {type(e).__name__}: {e}", flush=True)
             continue
         results.append(r)
         states.append(s)
-        print(f"   {r['seconds']:.0f} sn · ilk taslak {_pct(r['first_draft_support'])} -> son {_pct(r['final_support'])} "
-              f"· yargıç {_pct(r['independent_support'])} · taban çizgisi gerçek kaynak "
+        print(f"   {r['seconds']:.0f} s · first draft {_pct(r['first_draft_support'])} -> final {_pct(r['final_support'])} "
+              f"· judge {_pct(r['independent_support'])} · baseline real references "
               f"{_pct(r['baseline'].get('exist_rate') if isinstance(r['baseline'], dict) else None)}", flush=True)
         (out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
 
     (out / "summary.md").write_text(summary_markdown(results), encoding="utf-8")
     write_manual_check(out, results, states)
-    print(f"\nSonuçlar: {out}")
+    print(f"\nResults: {out}")
 
 
 if __name__ == "__main__":

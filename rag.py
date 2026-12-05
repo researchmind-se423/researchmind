@@ -1,9 +1,9 @@
-"""RAG katmanı: chunk embedding'leri ve numpy ile kosinüs benzerliği araması.
+"""RAG layer: chunk embeddings and cosine-similarity search with numpy.
 
-ChromaDB / FAISS Windows Uygulama Denetimi yüzünden kullanılamıyor; birkaç yüz chunk için
-numpy matris çarpımı fazlasıyla hızlı. Embedding modeli `transformers` ile doğrudan yüklenir
-(BGE: CLS pooling + L2 normalize). Model yüklenemezse sözcük tabanlı (hashing) yedeğe geçilir,
-böylece akış durmaz; hangi yöntemin kullanıldığı `Embedder.backend` ile görülür.
+ChromaDB / FAISS cannot be used because of Windows Application Control; for a few hundred chunks
+a numpy matrix product is more than fast enough. The embedding model is loaded directly with
+`transformers` (BGE: CLS pooling + L2 normalisation). If the model cannot be loaded, a word-based
+(hashing) fallback is used so the pipeline does not stop; `Embedder.backend` shows which one is used.
 """
 import hashlib
 import re
@@ -20,7 +20,7 @@ _HASH_DIM = 2048
 
 
 def _hash_embed(texts: list[str]) -> np.ndarray:
-    """Yedek: sözcük ve ikili sözcük öbeklerini sabit boyutlu vektöre hash'ler (TF, L2 normalize)."""
+    """Fallback: hashes words and word bigrams into a fixed-size vector (TF, L2-normalised)."""
     out = np.zeros((len(texts), _HASH_DIM), dtype=np.float32)
     for i, t in enumerate(texts):
         words = re.findall(r"[a-z0-9]{2,}", t.lower())
@@ -38,8 +38,8 @@ class Embedder:
         self._tok = self._model = None
         if use_model:
             self._load()
-        else:  # testler ve hızlı deneme için: model yüklemeden hashing
-            self.backend = "hashing (model kapalı)"
+        else:  # for tests and quick trials: hashing without loading the model
+            self.backend = "hashing (model disabled)"
         self._dir = _CACHE / hashlib.sha256(self.backend.split(" ")[0].encode()
                                             + model_name.encode()).hexdigest()[:16]
         self._dir.mkdir(exist_ok=True)
@@ -52,7 +52,7 @@ class Embedder:
             self._tok = AutoTokenizer.from_pretrained(self.model_name)
             self._model = AutoModel.from_pretrained(self.model_name).eval()
         except Exception as e:  # paket engelli / model indirilemedi
-            self.backend = f"hashing (transformers yüklenemedi: {type(e).__name__})"
+            self.backend = f"hashing (transformers could not be loaded: {type(e).__name__})"
 
     def _encode(self, texts: list[str]) -> np.ndarray:
         if self._model is None:
@@ -69,7 +69,7 @@ class Embedder:
         return np.vstack(vecs).astype(np.float32)
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        """Metinleri embed eder; daha önce hesaplananlar diskten okunur."""
+        """Embeds texts; ones computed before are read from disk."""
         paths = [self._dir / f"{hashlib.sha256(t.encode('utf-8')).hexdigest()}.npy" for t in texts]
         missing = [i for i, p in enumerate(paths) if not p.exists()]
         if missing:
@@ -87,7 +87,7 @@ _EMBEDDER: Embedder | None = None
 
 
 def get_embedder() -> Embedder:
-    """Model bir kez yüklenir (birkaç saniye sürer), sonra tekrar kullanılır."""
+    """The model is loaded once (takes a few seconds) and reused afterwards."""
     global _EMBEDDER
     if _EMBEDDER is None:
         _EMBEDDER = Embedder()
@@ -101,7 +101,7 @@ class VectorStore:
         self.matrix = self.embedder.embed([c.text for c in self.chunks])
 
     def search(self, query: str, k: int = 5, paper_id: str | None = None) -> list[tuple[Chunk, float]]:
-        """Sorguya en benzer k chunk'ı (skorla) döndürür; paper_id verilirse o makaleyle sınırlar."""
+        """Returns the k chunks most similar to the query (with scores); limited to one paper if paper_id is given."""
         if not self.chunks:
             return []
         scores = self.matrix @ self.embedder.embed_query(query)

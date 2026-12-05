@@ -1,7 +1,7 @@
-"""PDF indirme, metin çıkarma (PyMuPDF), bölümlere ayırma ve chunk'lama.
+"""PDF download, text extraction (PyMuPDF), section splitting and chunking.
 
-GROBID Java sunucusu gerektirdiği için kullanılmıyor; bölüm başlıkları basit kurallarla bulunur.
-PDF indirilemezse ya da metin çıkmazsa makalenin özeti tek chunk olarak kullanılır.
+GROBID is not used because it needs a Java server; section headings are found with simple rules.
+If the PDF cannot be downloaded or yields no text, the paper's abstract is used as a single chunk.
 """
 import hashlib
 import re
@@ -15,10 +15,10 @@ from state import Chunk, Paper
 _CACHE = config.CACHE_DIR / "pdf"
 _CACHE.mkdir(exist_ok=True)
 MAX_PDF_BYTES = 30 * 1024 * 1024
-CHUNK_CHARS = 1200      # yaklaşık 250-300 kelime
+CHUNK_CHARS = 1200      # about 250-300 words
 OVERLAP_CHARS = 200
 
-# Akademik makalelerde sık görülen bölüm adları (numaralı ya da numarasız).
+# Section names common in academic papers (numbered or not).
 _KNOWN = (
     "abstract|introduction|background|related work|related works|preliminaries|method|methods|"
     "methodology|approach|proposed method|model|architecture|experiments|experimental setup|"
@@ -38,7 +38,7 @@ def _pdf_path(paper_id: str) -> Path:
 
 
 def download(paper: Paper) -> Path | None:
-    """PDF'i indirir (diske cache'ler). Başarısızsa None döner, hata fırlatmaz."""
+    """Downloads the PDF (cached on disk). Returns None on failure instead of raising."""
     if not paper.pdf_url:
         return None
     path = _pdf_path(paper.paper_id)
@@ -57,14 +57,14 @@ def download(paper: Paper) -> Path | None:
                 return None
     except requests.RequestException:
         return None
-    if not data.startswith(b"%PDF"):  # bazı "pdf_url"ler aslında HTML giriş sayfası
+    if not data.startswith(b"%PDF"):  # some "pdf_url"s are actually HTML landing pages
         return None
     path.write_bytes(data)
     return path
 
 
 def _is_heading(line: str) -> str | None:
-    """Satır bir bölüm başlığıysa normalize adını döndürür."""
+    """If the line is a section heading, returns its normalised name."""
     if len(line) > 60 or line.endswith((".", ",", ";", ":")):
         return None
     m = _HEADING.match(line)
@@ -73,8 +73,8 @@ def _is_heading(line: str) -> str | None:
     name = m.group(1).strip()
     known = re.fullmatch(_KNOWN, name.lower()) is not None
     if not known:
-        # Bilinmeyen başlık: numaralı, kısa ve "Title Case" olmalı ("3 Our Framework" gibi).
-        # "2 MRI images and the annotations include the same" gibi satır kaymaları elenir.
+        # Unknown heading: must be numbered, short and in Title Case (like "3 Our Framework").
+        # Line wraps like "2 MRI images and the annotations include the same" are rejected.
         words = [w for w in name.split() if len(w) > 3]
         capitalized = sum(w[0].isupper() for w in words)
         if not _NUMBERED.match(line) or len(name.split()) > 6 or capitalized < max(1, len(words) * 0.6):
@@ -83,8 +83,8 @@ def _is_heading(line: str) -> str | None:
 
 
 def extract_sections(pdf_path: Path) -> list[tuple[str, str]]:
-    """PDF'ten (bölüm, metin) listesi çıkarır; Kaynakça ve sonrası atılır."""
-    import pymupdf as fitz  # yalnızca gerektiğinde yüklenir
+    """Extracts a list of (section, text) from the PDF; References and everything after are dropped."""
+    import pymupdf as fitz  # loaded only when needed
 
     with fitz.open(pdf_path) as doc:
         lines = [ln.strip() for page in doc for ln in page.get_text("text").splitlines()]
@@ -104,7 +104,7 @@ def extract_sections(pdf_path: Path) -> list[tuple[str, str]]:
     out = []
     for name, body in sections:
         text = " ".join(body)
-        text = re.sub(r"-\s+(?=[a-z])", "", text)  # satır sonu tirelemesini birleştir
+        text = re.sub(r"-\s+(?=[a-z])", "", text)  # join words hyphenated at line ends
         text = re.sub(r"\s+", " ", text).strip()
         if len(text) >= 200:
             out.append((name, text))
@@ -112,7 +112,7 @@ def extract_sections(pdf_path: Path) -> list[tuple[str, str]]:
 
 
 def split_text(text: str, size: int = CHUNK_CHARS, overlap: int = OVERLAP_CHARS) -> list[str]:
-    """Metni cümle sınırlarına göre ~size karakterlik, overlap kadar örtüşen parçalara böler."""
+    """Splits text at sentence boundaries into ~size-character pieces that overlap by `overlap`."""
     sentences = re.split(r"(?<=[.!?])\s+", text)
     chunks, cur = [], ""
     for s in sentences:
@@ -120,7 +120,7 @@ def split_text(text: str, size: int = CHUNK_CHARS, overlap: int = OVERLAP_CHARS)
             chunks.append(cur)
             cur = cur[-overlap:].split(" ", 1)[-1] if overlap else ""
         cur = f"{cur} {s}".strip()
-        while len(cur) > size * 1.5:  # nokta içermeyen çok uzun metinler
+        while len(cur) > size * 1.5:  # very long text without full stops
             chunks.append(cur[:size])
             cur = cur[size - overlap:]
     if cur:
@@ -140,19 +140,19 @@ def abstract_chunk(paper: Paper) -> list[Chunk]:
 
 
 def chunk_paper(paper: Paper) -> tuple[list[Chunk], str]:
-    """Makaleyi chunk'lara böler. İkinci değer kaynağı belirtir: 'pdf' ya da 'abstract'."""
+    """Splits a paper into chunks. The second value tells the source: 'pdf' or 'abstract'."""
     path = download(paper)
     sections = []
     if path:
         try:
             sections = extract_sections(path)
-        except Exception:  # bozuk / şifreli PDF
+        except Exception:  # broken / encrypted PDF
             sections = []
     if not sections:
         return abstract_chunk(paper), "abstract"
 
-    chunks = abstract_chunk(paper)  # özet her zaman ilk chunk: kısa ve yoğun bilgi
-    counters: dict[str, int] = {}   # aynı adlı iki bölümde chunk_id çakışmasın
+    chunks = abstract_chunk(paper)  # the abstract is always the first chunk: short and dense
+    counters: dict[str, int] = {}   # avoid chunk_id clashes between two sections with the same name
     for name, text in sections:
         if name == "abstract" and chunks:
             continue

@@ -1,8 +1,8 @@
-"""LangGraph iş akışı.
+"""LangGraph workflow.
 
 Planner -> Search -> Ingest -> Reader -> Comparison -> Writer -> Critic
                                                           ^          |
-                                                          +-- revise-+  (en fazla MAX_REVISIONS)
+                                                          +-- revise-+  (at most MAX_REVISIONS)
 """
 from langgraph.graph import END, START, StateGraph
 

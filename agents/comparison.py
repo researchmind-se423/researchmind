@@ -1,29 +1,28 @@
-"""Comparison ajanı: Reader'ın çıkardığı PaperInfo'lardan yöntem karşılaştırma tablosu üretir.
+"""Comparison agent: builds a method comparison table from the Reader's PaperInfo records.
 
-Tablo deterministik olarak PaperInfo alanlarından kurulur; LLM yalnızca hücreleri kısaltır ve
-makaleler arası gözlemler yazar. LLM başarısız olursa ham alanlar kırpılarak kullanılır, yani
-tablo her durumda üretilir ve içindeki bilgi Reader'ın kanıtlı çıktısının dışına çıkmaz.
+The table is built deterministically from the PaperInfo fields; the LLM only shortens the cells
+and writes observations across papers. If the LLM fails, the raw fields are clipped instead, so
+the table is always produced and never goes beyond the Reader's evidence-backed output.
 """
 import re
 
 import llm
-from state import Paper, PaperInfo, ResearchState
+from state import NOT_STATED, Paper, PaperInfo, ResearchState
 
-COLUMNS = (  # (tablo başlığı, PaperInfo alanı)
+COLUMNS = (  # (table header, PaperInfo field)
     ("Approach", "method"),
     ("Dataset", "dataset"),
     ("Metrics", "metrics"),
     ("Results", "key_findings"),
 )
-NOT_STATED = "belirtilmemiş"
 MAX_CELL = 160
 MAX_TITLE = 60
-_ID_RE = re.compile(r"\b(?:arxiv|oa|s2):[^\s,;\[\]]*[^\s,;\[\].]")  # metindeki makale kimlikleri
+_ID_RE = re.compile(r"\b(?:arxiv|oa|s2):[^\s,;\[\]]*[^\s,;\[\].]")  # paper ids inside text
 
 SYSTEM = (
     "You compare scientific papers. Use ONLY the extracted fields you are given; never add "
-    "facts. Shorten each field to a compact table cell (at most ~20 words, keep dataset names "
-    "and numbers). If a field is \"belirtilmemiş\", keep it as \"-\". Then write 2-4 short "
+    "facts. Shorten each field to a compact table cell (at most ~12 words, keep dataset names "
+    "and numbers). If a field is \"not stated\", keep it as \"-\". Then write 2-4 short "
     "observations that compare the papers (shared datasets, differing approaches, best "
     "results), each listing the paper IDs it is based on."
 )
@@ -35,14 +34,25 @@ def _clip(text: str, n: int) -> str:
 
 
 def _cell(text: str) -> str:
-    """Markdown tablo hücresi: boru karakteri kaçırılır, boş/belirtilmemiş '-' olur."""
+    """Markdown table cell: pipes are escaped, empty / not stated becomes '-'."""
     if not text or text.strip() in (NOT_STATED, "-"):
         return "-"
     return _clip(text, MAX_CELL).replace("|", "\\|")
 
 
+def _bracket_ids(text: str) -> str:
+    """Puts every paper id in the text into its own brackets so it can be numbered later:
+    'shared by [arxiv:1, oa:W2]' -> 'shared by [arxiv:1] [oa:W2]', 'arxiv:1 uses' -> '[arxiv:1] uses'."""
+    def group(m: re.Match) -> str:
+        ids = _ID_RE.findall(m.group(1))
+        return " ".join(f"[{i}]" for i in ids) if ids else m.group(0)
+
+    text = re.sub(r"\[([^\]]*)\]", group, text)
+    return re.sub(r"(?<!\[)" + _ID_RE.pattern, lambda m: f"[{m.group(0)}]", text)
+
+
 def build_table(papers: list[Paper], infos: list[PaperInfo], cells: dict[str, dict] | None = None) -> str:
-    """Her makale için bir satır. `cells` LLM'in kısalttığı hücreler; yoksa ham alanlar kırpılır."""
+    """One row per paper. `cells` are the LLM-shortened cells; without them the raw fields are clipped."""
     by_id = {i.paper_id: i for i in infos}
     cells = cells or {}
     header = "| Paper | Year | " + " | ".join(c for c, _ in COLUMNS) + " |"
@@ -56,7 +66,7 @@ def build_table(papers: list[Paper], infos: list[PaperInfo], cells: dict[str, di
         values = []
         for col, field in COLUMNS:
             raw = getattr(info, field)
-            v = short.get(col.lower()) if raw != NOT_STATED else None  # LLM 'belirtilmemiş'i dolduramaz
+            v = short.get(col.lower()) if raw != NOT_STATED else None  # the LLM cannot fill a 'not stated' field
             values.append(_cell(v if isinstance(v, str) and v.strip() else raw))
         title = _clip(p.title, MAX_TITLE).replace("|", "\\|")
         rows.append(f"| {title} [{p.paper_id}] | {p.year or '-'} | " + " | ".join(values) + " |")
@@ -64,7 +74,7 @@ def build_table(papers: list[Paper], infos: list[PaperInfo], cells: dict[str, di
 
 
 def _ask_llm(question: str, papers: list[Paper], infos: list[PaperInfo]) -> tuple[dict, list[str]]:
-    """LLM'den kısaltılmış hücreler ve kaynaklı gözlemler ister. Hata olursa boş döner."""
+    """Asks the LLM for shortened cells and sourced observations. Returns empty values on error."""
     titles = {p.paper_id: p.title for p in papers}
     blocks = []
     for i in infos:
@@ -93,13 +103,13 @@ def _ask_llm(question: str, papers: list[Paper], infos: list[PaperInfo]) -> tupl
             continue
         text = o["text"].strip()
         inline = _ID_RE.findall(text)
-        if any(pid not in valid for pid in inline):  # metinde uydurma kimlik var
+        if any(pid not in valid for pid in inline):  # the text contains an invented id
             continue
-        if inline:  # model kaynakları metnin içine yazmış: tekrar ekleme
-            observations.append(text)
+        if inline:  # the model wrote the sources into the text: do not add them again
+            observations.append(_bracket_ids(text))
             continue
         ids = [pid for pid in o.get("paper_ids") or [] if pid in valid]
-        if ids:  # kaynağı olmayan gözlemler atılır
+        if ids:  # observations without a source are dropped
             observations.append(f"{text} " + " ".join(f"[{pid}]" for pid in ids))
     return cells, observations
 
@@ -107,11 +117,11 @@ def _ask_llm(question: str, papers: list[Paper], infos: list[PaperInfo]) -> tupl
 def comparison_node(state: ResearchState) -> dict:
     infos = [i for i in state.infos if i.paper_id in {p.paper_id for p in state.papers}]
     if not infos:
-        return {"comparison_table": "", "log": state.log + ["Comparison: karşılaştırılacak bilgi yok"]}
+        return {"comparison_table": "", "log": state.log + ["Comparison: nothing to compare"]}
     cells, observations = _ask_llm(state.question, state.papers, infos)
     table = build_table(state.papers, infos, cells)
     if observations:
         table += "\n\n**Observations**\n\n" + "\n".join(f"- {o}" for o in observations)
-    mode = "LLM ile kısaltıldı" if cells else "ham alanlar (LLM kullanılamadı)"
-    log = f"Comparison: {len(infos)} makalelik tablo, {len(observations)} gözlem ({mode})"
+    mode = "shortened by the LLM" if cells else "raw fields (LLM unavailable)"
+    log = f"Comparison: table of {len(infos)} papers, {len(observations)} observations ({mode})"
     return {"comparison_table": table, "log": state.log + [log]}

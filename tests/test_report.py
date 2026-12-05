@@ -1,4 +1,4 @@
-"""Rapor yardımcıları testleri."""
+"""Report helper tests."""
 import report
 from state import Claim, Paper, ResearchState, Verdict
 
@@ -39,5 +39,22 @@ def test_to_markdown_contains_sections():
     )
     md = report.to_markdown(state)
     assert "X holds [2]." in md and "| P [1] |" in md
-    assert "1 iddianın 1 tanesi kaynakla tam destekli" in md and "1 revizyon" in md
-    assert "## Kaynaklar" in md and "[3] Third" in md
+    assert "1 of 1 claims are fully supported" in md and "1 revision(s)" in md
+    assert "## References" in md and "[3] Third" in md
+
+
+def test_to_pdf_renders_sections_and_unicode():
+    state = ResearchState(
+        question="q", papers=PAPERS + [Paper(paper_id="arxiv:1", title="Ünïcode – “quoted” ≥ title")],
+        final_summary="### Overview\n\nX holds [oa:W43].\n\n### Datasets and evaluation\n\nY ≥ 0.8 [arxiv:1].",
+        comparison_table="| Paper | Year | Approach | Dataset | Metrics | Results |\n|---|---|---|---|---|---|\n"
+                         r"| P [arxiv:2006.10511] | 2020 | a \| b | c | d | e |",
+    )
+    pdf = report.to_pdf(state)
+    assert pdf.startswith(b"%PDF") and len(pdf) > 1000
+
+
+def test_to_pdf_without_unicode_font(monkeypatch):
+    monkeypatch.setattr(report, "_FONT_CANDIDATES", ())
+    state = ResearchState(question="q", papers=PAPERS[:1], final_summary="Ünïcode – “x” ≥ 1 漢字 [arxiv:2006.10511].")
+    assert report.to_pdf(state).startswith(b"%PDF")

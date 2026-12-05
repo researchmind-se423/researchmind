@@ -1,5 +1,5 @@
-"""Adım 2-3 testleri: tekrar ayıklama, PDF bölümleme, chunk'lama ve vektör araması.
-Ağ, API anahtarı ve embedding modeli gerektirmez."""
+"""Step 2-3 tests: deduplication, PDF sectioning, chunking and vector search.
+No network, API key or embedding model needed."""
 import pymupdf as fitz
 import pytest
 
@@ -39,20 +39,20 @@ def test_search_skips_failed_source_on_later_queries(monkeypatch):
     from state import ResearchState
     out = search.search_node(ResearchState(question="x", sub_queries=["a", "b", "c"]))
     assert calls == ["a"]
-    assert sum("semantic_scholar başarısız" in line for line in out["log"]) == 1
+    assert sum("semantic_scholar failed" in line for line in out["log"]) == 1
 
 
 @pytest.mark.parametrize("line,expected", [
     ("1 Introduction", "introduction"),
     ("2. Related Work", "related work"),
-    ("III. METHODOLOGY", "methodology"),  # Roma rakamlı, büyük harfli başlık
+    ("III. METHODOLOGY", "methodology"),  # Roman numeral, upper-case heading
     ("Conclusion", "conclusion"),
     ("References", "references"),
     ("3 Our Proposed Framework", "our proposed framework"),
     ("We propose a new method.", None),
-    ("Some Random Title Line", None),     # numarasız ve bilinmeyen -> başlık değil
-    ("2 MRI images and the annotations include the same", None),  # satır kayması
-    ("4.1 Datasets and metrics", None),   # alt bölüm: üst bölüme dahil kalır
+    ("Some Random Title Line", None),     # unnumbered and unknown -> not a heading
+    ("2 MRI images and the annotations include the same", None),  # wrapped line
+    ("4.1 Datasets and metrics", None),   # subsection: stays part of its parent section
 ])
 def test_is_heading(line, expected):
     assert pdf_parser._is_heading(line) == expected
@@ -63,7 +63,7 @@ def test_split_text_sizes_and_overlap():
     parts = pdf_parser.split_text(text, size=300, overlap=60)
     assert len(parts) > 5
     assert all(len(p) <= 450 for p in parts)
-    assert parts[1].split()[0] in parts[0]  # örtüşme var
+    assert parts[1].split()[0] in parts[0]  # there is overlap
 
 
 def _make_pdf(path):
@@ -113,7 +113,7 @@ def test_ingest_node_logs_abstract_only(monkeypatch):
     p = Paper(paper_id="oa:W9", title="T", abstract="Only abstract.")
     out = reader.ingest_node(ResearchState(question="q", papers=[p]))
     assert len(out["chunks"]) == 1
-    assert any("yalnızca özet" in line for line in out["log"])
+    assert any("abstract only" in line for line in out["log"])
 
 
 def test_vector_store_finds_relevant_chunk(tmp_path, monkeypatch):
@@ -129,7 +129,7 @@ def test_vector_store_finds_relevant_chunk(tmp_path, monkeypatch):
     assert top[0][0].chunk_id == "a#0"
     only_b = store.search("medical image segmentation", k=3, paper_id="b")
     assert [c.chunk_id for c, _ in only_b] == ["b#0"]
-    # 3 chunk + 1 sorgu; aynı sorgunun ikinci araması yeni dosya yazmaz (cache)
+    # 3 chunks + 1 query; searching the same query again writes no new file (cache)
     assert len(list(emb._dir.glob("*.npy"))) == 4
 
 
@@ -186,7 +186,7 @@ def test_reader_node_one_info_per_paper(monkeypatch):
 
 
 def test_rank_semantic_similarity_breaks_lexical_tie():
-    # İki makale de anahtar kelimeyi içeriyor; soruya anlamca yakın olan öne geçmeli.
+    # Both papers contain the keyword; the one closer in meaning to the question must rank first.
     on = Paper(paper_id="a", title="Contrastive learning for medical image segmentation",
                abstract="Segmentation of organs with contrastive pretraining and few labels.")
     off = Paper(paper_id="b", title="A distance metric for comparing medical image datasets",

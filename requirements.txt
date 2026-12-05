@@ -12,3 +12,4 @@ transformers
 streamlit
 pytest
 tenacity
+fpdf2

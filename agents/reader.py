@@ -1,19 +1,19 @@
-"""Reader ajanı, iki düğüm:
+"""Reader agent, two nodes:
 
-1. `ingest_node`: seçilen makalelerin PDF'lerini indirir, bölümlere ayırır ve chunk'lar.
-2. `reader_node`: her makale için RAG ile ilgili pasajları bulur ve LLM'e yapısal bilgi
-   (problem, yöntem, veri seti, metrikler, bulgular) çıkartır. Her bilgi, dayandığı
-   chunk kimlikleriyle birlikte saklanır; Comparison ve Critic bunları kullanır.
+1. `ingest_node`: downloads the PDFs of the selected papers, splits them into sections and chunks.
+2. `reader_node`: for each paper, finds the relevant passages with RAG and has the LLM extract
+   structured information (problem, method, dataset, metrics, findings). Each field is stored
+   with the chunk ids it is based on; Comparison and the Critic use them.
 """
 from concurrent.futures import ThreadPoolExecutor
 
 import llm
 import rag
-from state import Chunk, PaperInfo, ResearchState
+from state import NOT_STATED, Chunk, PaperInfo, ResearchState
 from tools import pdf_parser
 
 FIELDS = ("problem", "method", "dataset", "metrics", "key_findings")
-# Her alan için makale içinde arama sorgusu; sonuçlar birleştirilip LLM'e verilir.
+# One in-paper search query per field; the results are merged and given to the LLM.
 FIELD_QUERIES = {
     "problem": "research problem motivation and goal of the paper",
     "method": "proposed method approach model architecture",
@@ -23,7 +23,6 @@ FIELD_QUERIES = {
 }
 PER_FIELD_K = 2
 MAX_PASSAGES = 8
-NOT_STATED = "belirtilmemiş"
 
 SYSTEM = (
     "You extract structured information from scientific paper passages. Use ONLY the given "
@@ -34,7 +33,7 @@ SYSTEM = (
 
 def ingest_node(state: ResearchState) -> dict:
     if not state.papers:
-        return {"log": state.log + ["Reader: işlenecek makale yok"]}
+        return {"log": state.log + ["Reader: no papers to process"]}
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(pdf_parser.chunk_paper, state.papers))
 
@@ -45,14 +44,14 @@ def ingest_node(state: ResearchState) -> dict:
             n_pdf += 1
         else:
             abstract_only.append(paper.paper_id)
-    log = [f"Reader: {n_pdf}/{len(state.papers)} makale tam metin, {len(chunks)} chunk"]
+    log = [f"Reader: full text for {n_pdf}/{len(state.papers)} papers, {len(chunks)} chunks"]
     if abstract_only:
-        log.append(f"Uyarı: PDF alınamadı, yalnızca özet kullanılıyor: {', '.join(abstract_only)}")
+        log.append(f"Warning: PDF not available, using the abstract only: {', '.join(abstract_only)}")
     return {"chunks": chunks, "log": state.log + log}
 
 
 def select_passages(store: rag.VectorStore, paper_id: str) -> list[Chunk]:
-    """Her alan için en ilgili pasajları alır; özet chunk'ı her zaman dahil edilir."""
+    """Takes the most relevant passages for each field; the abstract chunk is always included."""
     picked: dict[str, Chunk] = {}
     for c in store.chunks:
         if c.paper_id == paper_id and c.section == "abstract":
@@ -84,17 +83,17 @@ def extract_info(paper_id: str, title: str, passages: list[Chunk]) -> PaperInfo:
         values[f] = NOT_STATED if not v or v.lower().startswith("not stated") else v
         ids = data.get(f"{f}_ids") or []
         for cid in ids if isinstance(ids, list) else []:
-            if cid in valid and cid not in evidence:  # uydurma kimlikleri at
+            if cid in valid and cid not in evidence:  # drop invented ids
                 evidence.append(cid)
     return PaperInfo(paper_id=paper_id, evidence_chunk_ids=evidence, **values)
 
 
 def reader_node(state: ResearchState) -> dict:
     if not state.chunks:
-        return {"infos": [], "log": state.log + ["Reader: chunk yok, bilgi çıkarılmadı"]}
+        return {"infos": [], "log": state.log + ["Reader: no chunks, nothing extracted"]}
     store = rag.VectorStore(state.chunks)
     infos = [extract_info(p.paper_id, p.title, select_passages(store, p.paper_id)) for p in state.papers]
     filled = sum(sum(getattr(i, f) != NOT_STATED for f in FIELDS) for i in infos)
-    log = (f"Reader: {len(infos)} makaleden bilgi çıkarıldı "
-           f"({filled}/{len(infos) * len(FIELDS)} alan dolu, embedding: {store.embedder.backend})")
+    log = (f"Reader: extracted information from {len(infos)} papers "
+           f"({filled}/{len(infos) * len(FIELDS)} fields filled, embedding: {store.embedder.backend})")
     return {"infos": infos, "log": state.log + [log]}

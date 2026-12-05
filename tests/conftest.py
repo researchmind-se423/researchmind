@@ -1,4 +1,4 @@
-"""Testlerde embedding modeli indirilmez/yüklenmez: hashing yedeği ve geçici cache kullanılır."""
+"""Tests never download or load the embedding model: the hashing fallback and a temporary cache are used."""
 import pytest
 
 import rag

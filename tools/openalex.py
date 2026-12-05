@@ -1,4 +1,4 @@
-"""OpenAlex API istemcisi: ücretsiz, anahtarsız, açık erişim PDF bilgisi verir."""
+"""OpenAlex API client: free, no key needed, gives open-access PDF links."""
 import hashlib
 import json
 import re
@@ -16,7 +16,7 @@ _CACHE.mkdir(exist_ok=True)
 
 
 def _abstract(inverted: dict | None) -> str:
-    """OpenAlex özeti {kelime: [konumlar]} biçiminde verir; düz metne çevirir."""
+    """OpenAlex gives abstracts as {word: [positions]}; turns that into plain text."""
     if not inverted:
         return ""
     words = {pos: w for w, positions in inverted.items() for pos in positions}
@@ -60,7 +60,7 @@ def search(query: str, limit: int = 10) -> list[Paper]:
     cache_file = _CACHE / f"{hashlib.sha256(f'{query}|{limit}'.encode()).hexdigest()}.json"
     if cache_file.exists():
         return [Paper(**p) for p in json.loads(cache_file.read_text(encoding="utf-8"))]
-    for attempt in range(3):  # geçici limit (429) / sunucu hatası (5xx) -> bekleyip tekrar dene
+    for attempt in range(3):  # temporary limit (429) / server error (5xx) -> wait and retry
         try:
             resp = requests.get(
                 API_URL,

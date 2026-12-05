@@ -1,4 +1,4 @@
-"""Değerlendirme betiğinin yardımcı fonksiyonları ve baseline kontrolü (ağsız)."""
+"""Helper functions of the evaluation script and the baseline check (no network)."""
 from eval import run_eval as ev
 from state import Paper, Verdict
 
@@ -60,4 +60,4 @@ def test_summary_markdown_renders():
          "relevance": {k: {"mean": 1.5, "relevant_at_k": 1.0, "highly_relevant_at_k": 0.5}
                        for k in ("system", "lexical_only", "semantic")}}
     md = ev.summary_markdown([r])
-    assert "| 60% | 100% | 90% | 1 | 0 | 40% |" in md and "_ölçülecek_" in md
+    assert "| 60% | 100% | 90% | 1 | 0 | 40% |" in md and "_to be measured_" in md

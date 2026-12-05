@@ -1,4 +1,4 @@
-"""Planner: araştırma sorusunu alt sorgulara ve anahtar kelimelere böler."""
+"""Planner: splits the research question into sub-queries and keywords."""
 import llm
 from state import ResearchState
 
@@ -17,16 +17,16 @@ def planner_node(state: ResearchState) -> dict:
     )
     try:
         data = llm.generate_json(prompt, SYSTEM)
-    except ValueError:  # bozuk JSON -> soruyu olduğu gibi kullan
+    except ValueError:  # broken JSON -> use the question as is
         data = {}
     if not isinstance(data, dict):
         data = {}
     sub_queries = [q for q in data.get("sub_queries", []) if isinstance(q, str) and q.strip()][:4]
     keywords = [k for k in data.get("keywords", []) if isinstance(k, str) and k.strip()][:8]
-    if not sub_queries:  # LLM boş döndürürse soruyu olduğu gibi kullan
+    if not sub_queries:  # the LLM returned nothing -> use the question as is
         sub_queries = [state.question]
     return {
         "sub_queries": sub_queries,
         "keywords": keywords,
-        "log": state.log + [f"Planner: {len(sub_queries)} alt sorgu, {len(keywords)} anahtar kelime"],
+        "log": state.log + [f"Planner: {len(sub_queries)} sub-queries, {len(keywords)} keywords"],
     }
