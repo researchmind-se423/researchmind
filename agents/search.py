@@ -3,6 +3,7 @@ import math
 import re
 
 import config
+import rag
 from state import Paper, ResearchState
 from tools import arxiv_api, openalex, semantic_scholar
 
@@ -28,8 +29,18 @@ def _better(a: Paper, b: Paper) -> Paper:
     })
 
 
-def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int) -> list[Paper]:
-    """Skor = anahtar kelime örtüşmesi + birden çok listede çıkma + yenilik + atıf bonusu.
+def _semantic_scores(question: str, papers: list[Paper], embedder) -> list[float]:
+    """Soru ile başlık+özet arasındaki kosinüs benzerliği, adaylar arasında 0-1'e ölçeklenmiş."""
+    vecs = embedder.embed([f"{p.title}. {p.abstract}"[:2000] for p in papers])
+    sims = vecs @ embedder.embed_query(question)
+    lo, hi = float(sims.min()), float(sims.max())
+    return [(float(s) - lo) / (hi - lo) if hi - lo > 1e-6 else 1.0 for s in sims]
+
+
+def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int,
+         question: str = "", embedder=None) -> list[Paper]:
+    """Skor = anlamsal benzerlik + anahtar kelime örtüşmesi + birden çok listede çıkma
+    + yenilik + atıf bonusu. Embedder verilmezse yalnızca sözcük örtüşmesi kullanılır.
 
     Tekrarlar hem paper_id hem normalize başlıkla ayıklanır (ör. oa:W.. ve s2:.. aynı makale).
     """
@@ -48,12 +59,19 @@ def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int) ->
     for k in keywords:
         kw |= _tokens(k)
 
+    semantic = {}
+    if question and embedder is not None and merged:
+        keys = list(merged)
+        semantic = dict(zip(keys, _semantic_scores(question, [merged[k] for k in keys], embedder)))
+    lexical_weight = 0.5 if semantic else 1.0
+
     for gkey, p in merged.items():
         text = _tokens(p.title) | _tokens(p.abstract)
         overlap = len(kw & text) / len(kw) if kw else 0.0
         recency = min(max((p.year or 2000) - 2015, 0), 10) / 10
         cites = min(math.log10((p.citation_count or 0) + 1) / 3, 1.0)  # 1000+ atıf = tam puan
-        p.relevance = round(overlap + 0.3 * (hits[gkey] - 1) + 0.2 * recency + 0.1 * cites, 4)
+        p.relevance = round(semantic.get(gkey, 0.0) + lexical_weight * overlap
+                            + 0.3 * (hits[gkey] - 1) + 0.2 * recency + 0.1 * cites, 4)
     ranked = sorted(merged.values(), key=lambda p: p.relevance, reverse=True)
     return ranked[:top_k]
 
@@ -81,6 +99,10 @@ def search_node(state: ResearchState) -> dict:
             if note:
                 failed.add(name)
                 notes.append(note)
-    papers = rank(results, state.keywords, config.MAX_PAPERS)
+    try:
+        embedder = rag.get_embedder()
+    except Exception:  # embedding olmadan da sıralama çalışır
+        embedder = None
+    papers = rank(results, state.keywords, config.MAX_PAPERS, state.question, embedder)
     log = f"Search: {sum(len(r) for r in results)} sonuç -> {len(papers)} makale seçildi"
     return {"papers": papers, "log": state.log + [log] + [f"Uyarı: {n}" for n in notes]}

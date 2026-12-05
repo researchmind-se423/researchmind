@@ -17,7 +17,7 @@ def _key(provider: str, model: str, system: str, prompt: str, json_mode: bool) -
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=30), reraise=True)
-def _call_gemini(system: str, prompt: str, json_mode: bool) -> str:
+def _call_gemini(system: str, prompt: str, json_mode: bool, model: str | None = None) -> str:
     from google import genai
     from google.genai import types
 
@@ -27,7 +27,7 @@ def _call_gemini(system: str, prompt: str, json_mode: bool) -> str:
         response_mime_type="application/json" if json_mode else None,
         temperature=0.2,
     )
-    resp = client.models.generate_content(model=config.GEMINI_MODEL, contents=prompt, config=cfg)
+    resp = client.models.generate_content(model=model or config.GEMINI_MODEL, contents=prompt, config=cfg)
     return resp.text or ""
 
 
@@ -50,6 +50,12 @@ def _call_groq(system: str, prompt: str, json_mode: bool) -> str:
 _PROVIDERS = {
     "gemini": (_call_gemini, lambda: config.GEMINI_API_KEY, lambda: config.GEMINI_MODEL),
     "groq": (_call_groq, lambda: config.GROQ_API_KEY, lambda: config.GROQ_MODEL),
+    # Groq anahtarı yoksa da bir yedek olsun: aynı Gemini anahtarı, ayrı kotalı hafif model.
+    "gemini_lite": (
+        lambda s, p, j: _call_gemini(s, p, j, model=config.GEMINI_FALLBACK_MODEL),
+        lambda: config.GEMINI_API_KEY,
+        lambda: config.GEMINI_FALLBACK_MODEL,
+    ),
 }
 
 

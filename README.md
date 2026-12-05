@@ -10,9 +10,9 @@ Ekip: Azra Er, Batuhan Yılmaz. Teslim: 25 Aralık 2026.
 | Adım | Durum |
 |---|---|
 | 0: Kurulum, ortak şema, LLM katmanı | Bitti |
-| 1: Planner -> Search -> Writer akışı | Kod hazır, gerçek LLM ile henüz denenmedi |
-| 2: Search geliştirme | Bitti (OpenAlex, başlığa göre tekrar ayıklama, atıf bonusu, limitli kaynağı atlama) |
-| 3-4: PDF, RAG, Reader, Comparison | PDF + chunk, RAG ve Reader bitti (Reader LLM ile henüz denenmedi); Comparison başlanmadı |
+| 1: Planner -> Search -> Writer akışı | Bitti, Gemini ile uçtan uca denendi (~1 dk) |
+| 2: Search geliştirme | Bitti (OpenAlex, başlığa göre tekrar ayıklama, anlamsal + sözcük sıralaması, atıf bonusu, limit yönetimi) |
+| 3-4: PDF, RAG, Reader, Comparison | PDF + chunk, RAG ve Reader bitti (gerçek LLM ile denendi); Comparison başlanmadı |
 | 5: Writer + Critic doğrulama döngüsü | Başlanmadı |
 | 6-8: Arayüz, değerlendirme, rapor | Başlanmadı |
 
@@ -26,8 +26,11 @@ py -3.12 -m venv .venv
 Copy-Item .env.example .env
 ```
 
-`.env` dosyasına kendi anahtarlarınızı yazın: Gemini (aistudio.google.com) ve
-Groq (console.groq.com). `.env` dosyasını asla commit etmeyin.
+`.env` dosyasına kendi anahtarlarınızı yazın: Gemini (aistudio.google.com) zorunlu,
+Groq (console.groq.com) isteğe bağlı. `.env` dosyasını asla commit etmeyin.
+
+Gemini 2.5 modelleri yeni hesaplara kapalı; varsayılan `gemini-3.5-flash`, yedek
+`gemini-3.5-flash-lite` (aynı anahtar, ayrı kota). Groq anahtarı yoksa da bir yedek olur.
 
 ## Çalıştırma
 

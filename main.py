@@ -14,6 +14,12 @@ def main():
     print("\n== Makaleler ==")
     for i, p in enumerate(state.papers, 1):
         print(f"{i}. [{p.relevance}] {p.title} ({p.year}) {p.paper_id}")
+    print("\n== Makale bilgileri (Reader) ==")
+    for info in state.infos:
+        print(f"- {info.paper_id}")
+        for field in ("problem", "method", "dataset", "metrics", "key_findings"):
+            print(f"    {field}: {getattr(info, field)}")
+        print(f"    kanıt: {', '.join(info.evidence_chunk_ids) or '-'}")
     print("\n== Özet ==")
     print(state.final_summary)
 

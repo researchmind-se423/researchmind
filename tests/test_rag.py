@@ -183,3 +183,35 @@ def test_reader_node_one_info_per_paper(monkeypatch):
     out = reader.reader_node(ResearchState(question="q", papers=papers, chunks=_paper_chunks()))
     assert [i.paper_id for i in out["infos"]] == ["arxiv:1", "arxiv:2"]
     assert "hashing" in out["log"][-1]
+
+
+def test_rank_semantic_similarity_breaks_lexical_tie():
+    # İki makale de anahtar kelimeyi içeriyor; soruya anlamca yakın olan öne geçmeli.
+    on = Paper(paper_id="a", title="Contrastive learning for medical image segmentation",
+               abstract="Segmentation of organs with contrastive pretraining and few labels.")
+    off = Paper(paper_id="b", title="A distance metric for comparing medical image datasets",
+                abstract="We propose a radiomic distance to compare image distributions.")
+    q = "contrastive learning for segmentation with few labels"
+    out = search.rank([[off, on]], ["medical image"], top_k=2, question=q, embedder=rag.get_embedder())
+    assert [p.paper_id for p in out] == ["a", "b"]
+
+
+def test_openalex_retries_on_429(tmp_path, monkeypatch):
+    from tools import openalex
+
+    class R:
+        def __init__(self, code):
+            self.status_code = code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(self.status_code)
+
+        def json(self):
+            return {"results": []}
+
+    codes = iter([429, 200])
+    monkeypatch.setattr(openalex, "_CACHE", tmp_path)
+    monkeypatch.setattr(openalex.time, "sleep", lambda s: None)
+    monkeypatch.setattr(openalex.requests, "get", lambda *a, **k: R(next(codes)))
+    assert openalex.search("q") == []
