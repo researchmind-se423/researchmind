@@ -14,13 +14,16 @@ Team: Azra Er, Batuhan Yılmaz. Due: 25 December 2026.
 | 2: Search improvements | Done (OpenAlex, deduplication by title, semantic + keyword ranking, citation bonus, rate-limit handling) |
 | 3-4: PDF, RAG, Reader, Comparison | Done, tested with a real LLM |
 | 5: Writer + Critic verification loop | Done, tested with a real LLM (example question: 6/9 -> 9/9 supported claims after one revision) |
-| 6: Streamlit interface | Done (live progress, tabs, numbered citations, Markdown and PDF report download) |
+| 6: Streamlit interface | Done: dark design from the Figma Make prototype, live agent pipeline, tabs, run history, How it works page, Markdown / PDF / BibTeX export |
 | 7: Evaluation | Done: `eval/` (6 questions; results in `eval/results/`). The manual search time and manual claim check are to be filled in by the team |
 | 8: Report | In progress |
 
 The summary is structured (Overview -> thematic approach sections -> Datasets and evaluation ->
 Limitations and open problems) and comes in three lengths: short (~300 words), medium (~600,
 default) and long (~1,000). Set it in the app's sidebar or with `SUMMARY_LENGTH` in `.env`.
+
+Finished runs appear under *Recent research* in the sidebar and reopen instantly, without new
+LLM calls. Before a demo, run the example questions once so they can be shown from history.
 
 ## Setup (Windows)
 
@@ -58,7 +61,10 @@ vary slightly between runs.
 - `state.py`: the agents' shared data schema (tell each other before changing it)
 - `llm.py`: single Gemini/Groq interface, cache and fallback provider
 - `rag.py`: embeddings (`transformers`, BGE) + numpy cosine search, disk cache
-- `app.py`: Streamlit interface; `report.py`: numbered citations, Markdown and PDF report
+- `app.py`: Streamlit entry point; `ui/`: pages (`research.py`, `how_it_works.py`), HTML components and styles;
+  `.streamlit/config.toml`: dark theme
+- `report.py`: numbered citations, Markdown / PDF report and BibTeX export
+- `history.py`: finished runs saved under `cache/history/`, reopened from the sidebar without LLM calls
 - `graph.py`: LangGraph workflow (Planner -> Search -> Ingest -> Reader -> Comparison -> Writer <-> Critic)
 - `agents/`: the agents
 - `tools/`: OpenAlex, Semantic Scholar and arXiv clients; `pdf_parser.py` downloads, sections
