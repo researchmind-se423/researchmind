@@ -1,4 +1,4 @@
-"""Semantic Scholar Graph API istemcisi. Anahtar yoksa da çalışır (paylaşımlı, düşük limit)."""
+"""Semantic Scholar Graph API client. Works without a key too (shared, low rate limit)."""
 import hashlib
 import json
 import time
@@ -45,7 +45,7 @@ def search(query: str, limit: int = 10) -> list[Paper]:
     if config.SEMANTIC_SCHOLAR_API_KEY:
         headers["x-api-key"] = config.SEMANTIC_SCHOLAR_API_KEY
     params = {"query": query, "limit": limit, "fields": FIELDS}
-    # Anahtarsız paylaşımlı limit neredeyse hep dolu: uzun bekleme yerine hızlıca vazgeç.
+    # The shared keyless limit is almost always exhausted: give up quickly instead of waiting long.
     attempts = 4 if config.SEMANTIC_SCHOLAR_API_KEY else 2
     for attempt in range(attempts):  # 429 (limit) durumunda bekleyip tekrar dene
         resp = requests.get(API_URL, params=params, headers=headers, timeout=30)
@@ -56,7 +56,7 @@ def search(query: str, limit: int = 10) -> list[Paper]:
         resp.raise_for_status()
         break
     else:
-        raise RuntimeError("Semantic Scholar istek limiti aşıldı")
+        raise RuntimeError("Semantic Scholar rate limit exceeded")
 
     papers = [p for p in (to_paper(i) for i in resp.json().get("data", [])) if p and p.abstract]
     cache_file.write_text(json.dumps([p.model_dump() for p in papers], ensure_ascii=False), encoding="utf-8")

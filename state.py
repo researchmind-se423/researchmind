@@ -1,11 +1,13 @@
-"""Ajanların paylaştığı durum (State) ve veri şemaları."""
+"""The state shared by the agents, and the data schemas."""
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+NOT_STATED = "not stated"
+
 
 class Paper(BaseModel):
-    paper_id: str                       # örn. "arxiv:2301.00001"
+    paper_id: str                       # e.g. "arxiv:2301.00001"
     title: str
     authors: list[str] = []
     year: Optional[int] = None
@@ -17,28 +19,29 @@ class Paper(BaseModel):
 
 
 class Chunk(BaseModel):
-    chunk_id: str                       # örn. "arxiv:2301.00001#method-3"
+    chunk_id: str                       # e.g. "arxiv:2301.00001#method-3"
     paper_id: str
     section: str = ""
     text: str
 
 
 class PaperInfo(BaseModel):
-    """Reader ajanının bir makaleden çıkardığı yapısal bilgi."""
+    """Structured information the Reader agent extracts from one paper."""
     paper_id: str
-    problem: str = "belirtilmemiş"
-    method: str = "belirtilmemiş"
-    dataset: str = "belirtilmemiş"
-    metrics: str = "belirtilmemiş"
-    key_findings: str = "belirtilmemiş"
-    evidence_chunk_ids: list[str] = []  # bilginin dayandığı chunk'lar
+    problem: str = NOT_STATED
+    method: str = NOT_STATED
+    dataset: str = NOT_STATED
+    metrics: str = NOT_STATED
+    key_findings: str = NOT_STATED
+    evidence_chunk_ids: list[str] = []  # chunks the information is based on
 
 
 class Claim(BaseModel):
     claim_id: int
     text: str
-    chunk_ids: list[str] = []           # bu iddiayı destekleyen kaynak pasajlar
-    paragraph: int = 1                  # özette hangi paragrafta yer aldığı
+    chunk_ids: list[str] = []           # source passages that back this claim
+    paragraph: int = 1                  # paragraph number within its section
+    section: str = ""                   # summary section the claim belongs to
 
 
 class Verdict(BaseModel):
@@ -54,7 +57,7 @@ class ResearchState(BaseModel):
     papers: list[Paper] = []
     chunks: list[Chunk] = []
     infos: list[PaperInfo] = []
-    comparison_table: str = ""          # markdown tablo
+    comparison_table: str = ""          # markdown table
     draft: str = ""
     claims: list[Claim] = []
     verdicts: list[Verdict] = []

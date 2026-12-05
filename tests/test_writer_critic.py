@@ -1,4 +1,4 @@
-"""Writer + Critic + revizyon döngüsü testleri: ağ ve API anahtarı gerektirmez."""
+"""Writer + Critic + revision loop tests: no network or API key needed."""
 import config
 from agents import critic, writer
 from state import Chunk, Claim, Paper, PaperInfo, ResearchState, Verdict
@@ -62,13 +62,13 @@ def test_writer_failure_sets_message(monkeypatch):
 
     monkeypatch.setattr(writer.llm, "generate_json", broken)
     out = writer.writer_node(_state())
-    assert out["claims"] == [] and "üretilemedi" in out["final_summary"]
+    assert out["claims"] == [] and "could not be generated" in out["final_summary"]
     assert "RuntimeError" in out["log"][-1]
 
 
 def test_writer_no_papers():
     out = writer.writer_node(ResearchState(question="x"))
-    assert "bulunamadı" in out["final_summary"]
+    assert "No suitable papers" in out["final_summary"]
 
 
 def test_writer_revision_prompt_contains_feedback(monkeypatch):
@@ -86,7 +86,7 @@ def test_writer_revision_prompt_contains_feedback(monkeypatch):
     )
     out = writer.writer_node(state)
     assert "(UNSUPPORTED) It reaches 0.95 Dice." in seen["prompt"] and "Passage says 0.80." in seen["prompt"]
-    assert out["verdicts"] == [] and "revizyon 1" in out["log"][-1]
+    assert out["verdicts"] == [] and "revision 1" in out["log"][-1]
 
 
 def test_verify_uncited_claim_is_unsupported_without_llm(monkeypatch):
@@ -118,7 +118,7 @@ def _critic_says(monkeypatch, label2):
     monkeypatch.setattr(critic.llm, "generate_json", lambda p, s="": {"verdicts": [
         {"claim_id": 1, "label": "supported", "reason": ""},
         {"claim_id": 2, "label": label2, "reason": "Passage says 0.80."},
-        {"claim_id": 99, "label": "supported"},          # olmayan iddia yok sayılır
+        {"claim_id": 99, "label": "supported"},          # an unknown claim id is ignored
     ]})
 
 
@@ -133,7 +133,7 @@ def test_critic_finalizes_and_drops_unsupported_when_budget_used(monkeypatch):
     _critic_says(monkeypatch, "unsupported")
     out = critic.critic_node(_state(claims=_claims(), revision_count=config.MAX_REVISIONS))
     assert out["final_summary"] == "U-Net is pretrained contrastively [arxiv:1]."
-    assert "1 desteksiz iddia özetten çıkarıldı" in out["log"][-1]
+    assert "1 unsupported claims removed from the summary" in out["log"][-1]
 
 
 def test_critic_sends_partial_claims_back_for_revision(monkeypatch):
@@ -145,7 +145,7 @@ def test_critic_sends_partial_claims_back_for_revision(monkeypatch):
 def test_critic_keeps_partial_claims_when_budget_used(monkeypatch):
     _critic_says(monkeypatch, "partial")
     out = critic.critic_node(_state(claims=_claims(), revision_count=config.MAX_REVISIONS))
-    assert "0.95 Dice" in out["final_summary"] and "1 kısmen" in out["log"][-1]
+    assert "0.95 Dice" in out["final_summary"] and "1 partial" in out["log"][-1]
 
 
 def test_undecided_claims_do_not_trigger_revision(monkeypatch):
@@ -154,11 +154,11 @@ def test_undecided_claims_do_not_trigger_revision(monkeypatch):
 
     monkeypatch.setattr(critic.llm, "generate_json", broken)
     out = critic.critic_node(_state(claims=_claims(), revision_count=0))
-    assert "final_summary" in out and "2 iddia doğrulanamadı" in out["log"][-1]
+    assert "final_summary" in out and "2 claims could not be verified" in out["log"][-1]
 
 
 def test_graph_end_to_end_with_one_revision(monkeypatch):
-    """Tüm ajanlar sahte LLM ile: Critic ilk taslakta bir iddiayı reddeder, Writer düzeltir."""
+    """All agents with a fake LLM: the Critic rejects a claim in the first draft, the Writer fixes it."""
     import graph
     from agents import comparison, planner, reader, search
 
@@ -185,12 +185,52 @@ def test_graph_end_to_end_with_one_revision(monkeypatch):
             critic_calls.append(prompt)
             label = "unsupported" if "20%" in prompt else "supported"
             return {"verdicts": [{"claim_id": 1, "label": label, "reason": "r"}]}
-        raise AssertionError(f"beklenmeyen çağrı: {system[:40]}")
+        raise AssertionError(f"unexpected call: {system[:40]}")
 
     monkeypatch.setattr(planner.llm, "generate_json", fake)
     state = graph.run("test sorusu")
     assert state.final_summary == "Contrastive learning is applied to medical images [arxiv:9]."
     assert state.revision_count == 1 and len(critic_calls) == 2
     assert [v.label for v in state.verdicts] == ["supported"]
-    assert any("arxiv_api başarısız" in line for line in state.log)
-    assert any("revizyona gönderildi" in line for line in state.log)
+    assert any("arxiv_api failed" in line for line in state.log)
+    assert any("sent back to the Writer for revision" in line for line in state.log)
+
+
+def test_render_groups_sections_in_order():
+    claims = [
+        Claim(claim_id=1, text="Intro.", chunk_ids=["arxiv:1#abstract-0"], section="Overview"),
+        Claim(claim_id=2, text="Data.", chunk_ids=["oa:W2#abstract-0"], section="Datasets and evaluation"),
+        Claim(claim_id=3, text="More intro.", chunk_ids=["oa:W2#abstract-0"], section="Overview", paragraph=2),
+    ]
+    assert writer.render(claims) == (
+        "### Overview\n\nIntro [arxiv:1].\n\nMore intro [oa:W2].\n\n"
+        "### Datasets and evaluation\n\nData [oa:W2]."
+    )
+    assert writer.render(claims, exclude={2}).count("###") == 1
+
+
+def test_parse_claims_keeps_section():
+    data = {"claims": [{"text": "A.", "chunk_ids": ["arxiv:1#abstract-0"], "section": " Overview ", "paragraph": 2}]}
+    claim = writer.parse_claims(data, {"arxiv:1#abstract-0"})[0]
+    assert claim.section == "Overview" and claim.paragraph == 2
+
+
+def test_gather_passages_respects_budget():
+    state = _state(infos=[PaperInfo(paper_id="arxiv:1", evidence_chunk_ids=["arxiv:1#results-0", "arxiv:1#abstract-0"])])
+    ids = [c.chunk_id for c in writer.gather_passages(state, budget=2, per_paper=1)]
+    assert ids == ["arxiv:1#results-0", "oa:W2#abstract-0"]  # evidence first, then every paper's abstract
+
+
+def test_writer_prompt_follows_length_setting(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(config, "SUMMARY_LENGTH", "long")
+    monkeypatch.setattr(writer.llm, "generate_json",
+                        lambda p, s="": seen.setdefault("prompt", p) and {"claims": [
+                            {"text": "A.", "chunk_ids": ["arxiv:1#abstract-0"], "section": "Overview"}]})
+    out = writer.writer_node(_state())
+    assert config.SUMMARY_LENGTHS["long"]["words"] in seen["prompt"]
+    assert "1 to 3 thematic sections" in seen["prompt"] and out["draft"].startswith("### Overview")
+    monkeypatch.setattr(config, "SUMMARY_LENGTH", "short")
+    seen.clear()
+    writer.writer_node(_state())
+    assert '"Approaches"' in seen["prompt"]

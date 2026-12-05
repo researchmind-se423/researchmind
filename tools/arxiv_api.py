@@ -49,7 +49,7 @@ def parse_feed(xml_text: str) -> list[Paper]:
 
 
 def search(query: str, max_results: int = 8) -> list[Paper]:
-    """Sorguyu arXiv'de arar. Sonuçlar diske cache'lenir; çağrılar arası >=3 sn beklenir."""
+    """Searches arXiv. Results are cached on disk; calls are spaced at least 3 s apart."""
     global _last_call
     cache_file = _CACHE / f"{hashlib.sha256(f'{query}|{max_results}'.encode()).hexdigest()}.json"
     if cache_file.exists():

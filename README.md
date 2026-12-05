@@ -1,26 +1,30 @@
 # ResearchMind
 
-SE423 (Introduction to Agent AI) projesi: bir araştırma sorusu için makale bulan ve
-atıflı literatür özeti üreten çok ajanlı sistem.
+SE423 (Introduction to Agent AI) project: a multi-agent system that finds papers for a research
+question and writes a cited, verified literature summary.
 
-Ekip: Azra Er, Batuhan Yılmaz. Teslim: 25 Aralık 2026.
+Team: Azra Er, Batuhan Yılmaz. Due: 25 December 2026.
 
-## Durum
+## Status
 
-| Adım | Durum |
+| Step | Status |
 |---|---|
-| 0: Kurulum, ortak şema, LLM katmanı | Bitti |
-| 1: Planner -> Search -> Writer akışı | Bitti, Gemini ile uçtan uca denendi (~1 dk) |
-| 2: Search geliştirme | Bitti (OpenAlex, başlığa göre tekrar ayıklama, anlamsal + sözcük sıralaması, atıf bonusu, limit yönetimi) |
-| 3-4: PDF, RAG, Reader, Comparison | Bitti, gerçek LLM ile denendi |
-| 5: Writer + Critic doğrulama döngüsü | Bitti, gerçek LLM ile denendi (örnek soruda 6/9 -> 1 revizyonla 9/9 destekli iddia) |
-| 6: Streamlit arayüzü | Bitti (canlı ilerleme, sekmeler, numaralı atıflar, Markdown rapor indirme) |
-| 7: Değerlendirme | Bitti: `eval/` (6 soru; sonuçlar `eval/results/20261205-1151/summary.md`). Elle tarama süresi ve elle iddia kontrolü ekipçe doldurulacak |
-| 8: Rapor | Başlanmadı |
+| 0: Setup, shared schema, LLM layer | Done |
+| 1: Planner -> Search -> Writer pipeline | Done, tested end to end with Gemini (~1 min) |
+| 2: Search improvements | Done (OpenAlex, deduplication by title, semantic + keyword ranking, citation bonus, rate-limit handling) |
+| 3-4: PDF, RAG, Reader, Comparison | Done, tested with a real LLM |
+| 5: Writer + Critic verification loop | Done, tested with a real LLM (example question: 6/9 -> 9/9 supported claims after one revision) |
+| 6: Streamlit interface | Done (live progress, tabs, numbered citations, Markdown and PDF report download) |
+| 7: Evaluation | Done: `eval/` (6 questions; results in `eval/results/`). The manual search time and manual claim check are to be filled in by the team |
+| 8: Report | In progress |
 
-## Kurulum (Windows)
+The summary is structured (Overview -> thematic approach sections -> Datasets and evaluation ->
+Limitations and open problems) and comes in three lengths: short (~300 words), medium (~600,
+default) and long (~1,000). Set it in the app's sidebar or with `SUMMARY_LENGTH` in `.env`.
 
-Python 3.12 gerekir (`py install 3.12`).
+## Setup (Windows)
+
+Python 3.12 is required (`py install 3.12`).
 
 ```powershell
 py -3.12 -m venv .venv
@@ -28,52 +32,55 @@ py -3.12 -m venv .venv
 Copy-Item .env.example .env
 ```
 
-`.env` dosyasına kendi anahtarlarınızı yazın: Gemini (aistudio.google.com) zorunlu,
-Groq (console.groq.com) isteğe bağlı. `.env` dosyasını asla commit etmeyin.
+Put your own keys in `.env`: Gemini (aistudio.google.com) is required, Groq (console.groq.com)
+is optional. Never commit the `.env` file.
 
-Gemini 2.5 modelleri yeni hesaplara kapalı; varsayılan `gemini-3.5-flash`, yedek
-`gemini-3.5-flash-lite` (aynı anahtar, ayrı kota). Groq anahtarı yoksa da bir yedek olur.
+Gemini 2.5 models are closed to new accounts; the default is `gemini-3.5-flash`, with
+`gemini-3.5-flash-lite` as fallback (same key, separate quota). This gives a fallback even
+without a Groq key.
 
-## Çalıştırma
+## Running
 
 ```powershell
 .\.venv\Scripts\python.exe -m streamlit run app.py
-.\.venv\Scripts\python.exe main.py "araştırma sorusu"
+.\.venv\Scripts\python.exe main.py "research question"
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m eval.run_eval            # değerlendirme (6 soru, ~10-15 dk)
+.\.venv\Scripts\python.exe -m eval.run_eval            # evaluation (6 questions, ~15-20 min)
 ```
 
-İlk soru 1-3 dakika sürer (PDF indirme, embedding, LLM çağrıları); sonuçlar `cache/`
-altına yazıldığı için aynı soru tekrarlandığında çok daha hızlıdır. Semantic Scholar
-anahtarsız kullanıldığında çoğu zaman limite takılır; bu durumda atlanır, bu yüzden aynı
-sorunun aday makaleleri çalıştırmadan çalıştırmaya biraz değişebilir.
+The first question takes 1-3 minutes (PDF downloads, embeddings, LLM calls); results are written
+under `cache/`, so the same question is much faster the second time. Semantic Scholar without a
+key usually hits its rate limit and is skipped, so the candidate papers for the same question can
+vary slightly between runs.
 
-## Yapı
+## Structure
 
-- `state.py`: ajanların ortak veri şeması (değiştirmeden önce birbirinize haber verin)
-- `llm.py`: Gemini/Groq tek arayüzü, cache ve yedek sağlayıcı
-- `rag.py`: embedding (`transformers`, BGE) + numpy kosinüs araması, disk cache
-- `app.py`: Streamlit arayüzü; `report.py`: numaralı atıflar ve Markdown rapor
-- `graph.py`: LangGraph iş akışı (Planner -> Search -> Ingest -> Reader -> Comparison -> Writer <-> Critic)
-- `agents/`: ajanlar
-- `tools/`: OpenAlex, Semantic Scholar, arXiv istemcileri; `pdf_parser.py` PDF indirme,
-  bölümleme ve chunk'lama
-- `tests/`: ağ ve anahtar gerektirmeyen testler
+- `state.py`: the agents' shared data schema (tell each other before changing it)
+- `llm.py`: single Gemini/Groq interface, cache and fallback provider
+- `rag.py`: embeddings (`transformers`, BGE) + numpy cosine search, disk cache
+- `app.py`: Streamlit interface; `report.py`: numbered citations, Markdown and PDF report
+- `graph.py`: LangGraph workflow (Planner -> Search -> Ingest -> Reader -> Comparison -> Writer <-> Critic)
+- `agents/`: the agents
+- `tools/`: OpenAlex, Semantic Scholar and arXiv clients; `pdf_parser.py` downloads, sections
+  and chunks PDFs
+- `tests/`: tests that need no network or keys
 
-## Bilinen kısıtlar
+## Known limitations
 
-- Windows Uygulama Denetimi bazı native dosyaları engelleyebiliyor: `chromadb`,
-  `faiss-cpu`, `arxiv`, `sentence-transformers` kullanılmıyor. Vektör araması numpy ile,
-  embedding doğrudan `transformers` ile yapılıyor (CPU torch:
-  `pip install torch --index-url https://download.pytorch.org/whl/cpu`). Model ilk
-  çalıştırmada indirilir; yüklenemezse sözcük tabanlı hashing yedeğine geçilir.
-- GROBID Java sunucusu gerektirdiği için kullanılmıyor; bölüm başlıkları PyMuPDF metninden
-  kurallarla bulunuyor.
-- arXiv arama API'si geliştirme sırasında 403, Semantic Scholar anahtarsız 429 verdi.
-  Ana arama kaynağı OpenAlex.
-- Her makalenin indirilebilir PDF'i yok; bu durumda özet kullanılacak.
+- Windows Application Control can block some native files: `chromadb`, `faiss-cpu`, `arxiv`
+  and `sentence-transformers` are not used. Vector search is done with numpy and embeddings
+  directly with `transformers` (CPU torch:
+  `pip install torch --index-url https://download.pytorch.org/whl/cpu`). The model is
+  downloaded on the first run; if it cannot be loaded, a word-based hashing fallback is used.
+- GROBID is not used because it needs a Java server; section headings are found with rules on
+  the PyMuPDF text.
+- During development the arXiv search API returned 403 and keyless Semantic Scholar returned 429.
+  OpenAlex is the main search source.
+- Not every paper has a downloadable PDF; in that case the abstract is used.
+- The PDF report uses Arial (Windows) or DejaVu Sans (Linux) for full Unicode; without either it
+  falls back to Helvetica, which only covers Latin-1.
 
-## Çalışma düzeni
+## Workflow
 
-`main` dalına doğrudan yazmayın. Kendi dalınızda çalışın (`azra/...`, `batuhan/...`)
-ve pull request ile birleştirin.
+Do not push to `main` directly. Work on your own branch (`azra/...`, `batuhan/...`) and merge
+through a pull request.

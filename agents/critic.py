@@ -1,21 +1,21 @@
-"""Critic / Citation Verifier ajanı.
+"""Critic / Citation Verifier agent.
 
-Writer'ın her iddiasını, yalnızca o iddianın gösterdiği kaynak pasajlarla karşılaştırır:
-- supported: pasajlar iddiayı tam olarak söylüyor
-- partial: iddianın bir kısmı (sayı, kapsam, kime ait olduğu) pasajlarda yok
-- unsupported: pasajlar iddiayı desteklemiyor ya da kaynak gösterilmemiş
+Checks every Writer claim against only the source passages that claim cites:
+- supported: the passages state the claim fully
+- partial: part of the claim (a number, the scope, who did it) is not in the passages
+- unsupported: the passages do not back the claim, or it cites no passage
 
-Desteksiz ya da kısmen desteklenen iddia varsa ve revizyon hakkı kaldıysa taslak Writer'a geri
-gönderilir (kısmen desteklenenler çoğu zaman küçük uydurmalar içerir: yanlış sayı, yanlış yöntem
-adı). Hak bitince desteksiz iddialar özetten çıkarılır; kısmen desteklenenler kalır ve doğrulama
-raporunda gösterilir.
+If there are unsupported or partially supported claims and revisions are left, the draft goes back
+to the Writer (partial claims often hide small fabrications: a wrong number, a wrong method name).
+When no revisions are left, unsupported claims are removed from the summary; partial ones stay and
+are shown in the verification report.
 """
 import config
 import llm
 from agents.writer import all_chunks, render
 from state import Claim, ResearchState, Verdict
 
-BATCH = 8
+BATCH = 10
 LABELS = ("supported", "partial", "unsupported")
 
 SYSTEM = (
@@ -50,14 +50,14 @@ def _check_batch(claims: list[Claim], texts: dict[str, str]) -> dict[int, Verdic
 
 
 def verify(claims: list[Claim], texts: dict[str, str]) -> tuple[list[Verdict], set[int]]:
-    """Tüm iddiaları doğrular. İkinci değer Critic'in karar veremediği iddiaların kimlikleri."""
+    """Verifies all claims. The second value holds the ids of claims the Critic could not judge."""
     verdicts: dict[int, Verdict] = {}
     to_check = []
     for c in claims:
         c_ids = [cid for cid in c.chunk_ids if cid in texts]
         if not c_ids:
             verdicts[c.claim_id] = Verdict(claim_id=c.claim_id, label="unsupported",
-                                           reason="Kaynak pasaj gösterilmemiş.")
+                                           reason="No source passage was cited.")
         else:
             to_check.append(c.model_copy(update={"chunk_ids": c_ids}))
 
@@ -69,44 +69,44 @@ def verify(claims: list[Claim], texts: dict[str, str]) -> tuple[list[Verdict], s
         except (ValueError, RuntimeError):
             got = {}
         for c in batch:
-            if c.claim_id not in got:  # Critic karar veremedi: kanıtı olduğu için çıkarmıyoruz
+            if c.claim_id not in got:  # the Critic could not decide: the claim has evidence, so keep it
                 undecided.add(c.claim_id)
                 got[c.claim_id] = Verdict(claim_id=c.claim_id, label="partial",
-                                          reason="Critic doğrulayamadı (LLM yanıtı yok/eksik).")
+                                          reason="The Critic could not verify this claim (no or incomplete LLM answer).")
         verdicts.update(got)
     return [verdicts[c.claim_id] for c in claims], undecided
 
 
 def critic_node(state: ResearchState) -> dict:
-    if not state.claims:  # Writer özet üretemedi ya da makale yok: doğrulanacak bir şey yok
-        return {"log": state.log + ["Critic: doğrulanacak iddia yok"]}
+    if not state.claims:  # the Writer produced no summary or there are no papers: nothing to verify
+        return {"log": state.log + ["Critic: no claims to verify"]}
     texts = {c.chunk_id: c.text for c in all_chunks(state)}
     verdicts, undecided = verify(state.claims, texts)
     count = {lab: sum(v.label == lab for v in verdicts) for lab in LABELS}
-    summary = (f"{count['supported']} destekli, {count['partial']} kısmen, "
-               f"{count['unsupported']} desteksiz / {len(verdicts)} iddia")
+    summary = (f"{count['supported']} supported, {count['partial']} partial, "
+               f"{count['unsupported']} unsupported / {len(verdicts)} claims")
     if undecided:
-        summary += f" ({len(undecided)} iddia doğrulanamadı)"
+        summary += f" ({len(undecided)} claims could not be verified)"
 
-    # Critic'in LLM hatası yüzünden karar veremediği iddialar revizyon sebebi sayılmaz.
+    # Claims the Critic could not judge because of an LLM error are not a reason to revise.
     needs_fix = [v for v in verdicts if v.label != "supported" and v.claim_id not in undecided]
     if needs_fix and state.revision_count < config.MAX_REVISIONS:
         return {
             "verdicts": verdicts,
             "revision_count": state.revision_count + 1,
-            "log": state.log + [f"Critic: {summary} -> Writer'a revizyona gönderildi"],
+            "log": state.log + [f"Critic: {summary} -> sent back to the Writer for revision"],
         }
 
     dropped = {v.claim_id for v in verdicts if v.label == "unsupported"}
     final = render(state.claims, exclude=dropped)
-    note = f", {len(dropped)} desteksiz iddia özetten çıkarıldı" if dropped else ""
+    note = f", {len(dropped)} unsupported claims removed from the summary" if dropped else ""
     return {
         "verdicts": verdicts,
-        "final_summary": final or "Doğrulanabilen iddia kalmadı.",
+        "final_summary": final or "No verifiable claims were left.",
         "log": state.log + [f"Critic: {summary}{note}"],
     }
 
 
 def route_after_critic(state: ResearchState) -> str:
-    """Özet kesinleştiyse bitir, değilse Writer'a dön."""
+    """Finish if the summary is final, otherwise go back to the Writer."""
     return "done" if state.final_summary else "revise"

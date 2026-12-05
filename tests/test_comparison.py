@@ -1,4 +1,4 @@
-"""Comparison ajanı testleri: ağ ve API anahtarı gerektirmez."""
+"""Comparison agent tests: no network or API key needed."""
 from agents import comparison
 from state import Paper, PaperInfo, ResearchState
 
@@ -19,8 +19,8 @@ def test_build_table_without_llm_uses_raw_fields():
     lines = table.splitlines()
     assert lines[0].startswith("| Paper | Year | Approach | Dataset | Metrics | Results |")
     assert len(lines) == 4
-    assert r"\|" in lines[2]                       # başlıktaki | kaçırıldı
-    assert lines[3].count("| - |") >= 1             # belirtilmemiş -> '-'
+    assert r"\|" in lines[2]                       # the | in the title is escaped
+    assert lines[3].count("| - |") >= 1             # not stated -> '-'
     assert "[oa:W2]" in lines[3] and "2023" in lines[3]
 
 
@@ -53,7 +53,7 @@ def test_node_filters_invented_ids_and_observations(monkeypatch):
     assert "Global+local CL" in t and "ghost" not in t
     assert "Both papers use contrastive learning. [arxiv:1] [oa:W2]" in t
     assert "Unsupported claim" not in t and "No source" not in t
-    assert "1 gözlem (LLM ile kısaltıldı)" in out["log"][-1]
+    assert "1 observations (shortened by the LLM)" in out["log"][-1]
 
 
 def test_node_falls_back_when_llm_fails(monkeypatch):
@@ -63,7 +63,7 @@ def test_node_falls_back_when_llm_fails(monkeypatch):
     monkeypatch.setattr(comparison.llm, "generate_json", broken)
     out = comparison.comparison_node(ResearchState(question="q", papers=PAPERS, infos=INFOS))
     assert "ACDC, Prostate" in out["comparison_table"]
-    assert "ham alanlar" in out["log"][-1]
+    assert "raw fields" in out["log"][-1]
 
 
 def test_node_without_infos():
@@ -78,5 +78,11 @@ def test_inline_ids_are_validated_and_not_duplicated(monkeypatch):
     ]}
     monkeypatch.setattr(comparison.llm, "generate_json", lambda p, s="": fake)
     t = comparison.comparison_node(ResearchState(question="q", papers=PAPERS, infos=INFOS))["comparison_table"]
-    assert "- ACDC is shared by [arxiv:1, oa:W2]." in t
-    assert t.count("arxiv:1, oa:W2") == 1 and "ghost" not in t
+    assert "- ACDC is shared by [arxiv:1] [oa:W2]." in t
+    assert t.count("[oa:W2]") == 2 and "ghost" not in t  # once in the table row, once in the observation
+
+
+def test_bracket_ids():
+    assert comparison._bracket_ids("arxiv:1 and oa:W2 use ACDC.") == "[arxiv:1] and [oa:W2] use ACDC."
+    assert comparison._bracket_ids("Shared by [arxiv:1, oa:W2].") == "Shared by [arxiv:1] [oa:W2]."
+    assert comparison._bracket_ids("Kept [arxiv:1] and [see Table 2].") == "Kept [arxiv:1] and [see Table 2]."

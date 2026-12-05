@@ -1,6 +1,7 @@
-"""Sonuçları okunur hale getiren yardımcılar: makale bağlantıları, numaralı atıflar ve
-Markdown rapor dışa aktarımı. Arayüz (app.py) ve komut satırı bunları ortak kullanır."""
+"""Helpers that make the results readable: paper links, numbered citations and report export
+(Markdown and PDF). The web interface (app.py) and the command line share them."""
 import re
+from pathlib import Path
 
 from state import Paper, ResearchState
 
@@ -17,13 +18,13 @@ def paper_url(paper_id: str) -> str | None:
 
 
 def numbering(papers: list[Paper]) -> dict[str, int]:
-    """Makale kimliği -> kaynakçadaki sıra numarası (1'den başlar)."""
+    """Paper id -> its number in the reference list (starting at 1)."""
     return {p.paper_id: i for i, p in enumerate(papers, 1)}
 
 
 def numbered_citations(text: str, papers: list[Paper], links: bool = True) -> str:
-    """'[arxiv:1234]' atıflarını '[1]' biçimine çevirir; links=True ise makaleye bağlanır.
-    Kaynakçada olmayan bir kimlik görülürse olduğu gibi bırakılır (gizlenmez)."""
+    """Turns '[arxiv:1234]' citations into '[1]'; with links=True they link to the paper.
+    An id that is not in the reference list is left as it is (not hidden)."""
     nums = numbering(papers)
 
     def repl(m: re.Match) -> str:
@@ -53,19 +54,93 @@ def verification_counts(state: ResearchState) -> dict[str, int]:
     return counts
 
 
-def to_markdown(state: ResearchState) -> str:
-    """Tüm sonucu tek bir Markdown raporu olarak döndürür (indirme için)."""
+def verification_note(state: ResearchState) -> str:
     c = verification_counts(state)
     total = sum(c.values())
-    parts = [f"# ResearchMind raporu\n\n**Soru:** {state.question}\n"]
-    parts.append("## Literatür özeti\n\n" + numbered_citations(state.final_summary, state.papers, links=False))
-    if total:
-        parts.append(f"_Doğrulama: {total} iddianın {c['supported']} tanesi kaynakla tam destekli, "
-                     f"{c['partial']} kısmen destekli; {state.revision_count} revizyon yapıldı._")
+    if not total:
+        return ""
+    return (f"Verification: {c['supported']} of {total} claims are fully supported by their sources, "
+            f"{c['partial']} partially; {state.revision_count} revision(s) were made.")
+
+
+def to_markdown(state: ResearchState) -> str:
+    """The whole result as one Markdown report (for download)."""
+    parts = [f"# ResearchMind report\n\n**Question:** {state.question}\n"]
+    summary = numbered_citations(state.final_summary, state.papers, links=False)
+    parts.append("## Literature summary\n\n" + summary)
+    note = verification_note(state)
+    if note:
+        parts.append(f"_{note}_")
     if state.comparison_table:
         table = numbered_citations(state.comparison_table, state.papers, links=False)
-        parts.append("## Yöntem karşılaştırması\n\n" + table)
+        parts.append("## Method comparison\n\n" + table)
     if state.papers:
         refs = "\n".join(f"- {reference(p, n)}" for n, p in enumerate(state.papers, 1))
-        parts.append("## Kaynaklar\n\n" + refs)
+        parts.append("## References\n\n" + refs)
     return "\n\n".join(parts) + "\n"
+
+
+# ---------------------------------------------------------------- PDF
+
+# TrueType fonts with wide Unicode coverage; the first one found is used. Without one, the PDF
+# falls back to the built-in Helvetica, which only covers Latin-1.
+_FONT_CANDIDATES = (
+    ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/ariali.ttf",
+     "C:/Windows/Fonts/arialbi.ttf"),
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+     "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"),
+    ("/Library/Fonts/Arial Unicode.ttf",) * 4,
+    ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+     "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
+     "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"),
+)
+_LATIN1 = str.maketrans({"–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "...",
+                         "≥": ">=", "≤": "<=", "→": "->", "×": "x", "−": "-", "•": "-"})
+
+
+def _setup_font(pdf) -> tuple[str, bool]:
+    """Registers a Unicode font if one is installed. Returns (font family, unicode?)."""
+    for regular, bold, italic, bold_italic in _FONT_CANDIDATES:
+        if not Path(regular).exists():
+            continue
+        for style, path in (("", regular), ("B", bold), ("I", italic), ("BI", bold_italic)):
+            pdf.add_font("body", style, path if Path(path).exists() else regular)
+        return "body", True
+    return "helvetica", False
+
+
+_COL_WIDTHS = (24, 7, 18, 17, 16, 18)  # Paper, Year, Approach, Dataset, Metrics, Results (%)
+_ACCENT = (31, 58, 96)  # dark blue headings
+
+
+def _html(state: ResearchState) -> str:
+    from markdown_it import MarkdownIt
+
+    html = MarkdownIt("commonmark").enable("table").render(to_markdown(state))
+    html = re.sub(r"(?<![\"'>])(https?://[^\s<]+)", r'<a href="\1">\1</a>', html)  # clickable URLs
+    # Comparison table: narrow year column, wider paper column, left-aligned cells.
+    widths = iter(_COL_WIDTHS)
+    html = re.sub(r"<th>", lambda m: f'<th width="{next(widths, 16)}%">', html)
+    return html.replace("<td>", '<td align="left">')
+
+
+def to_pdf(state: ResearchState) -> bytes:
+    """The same report as to_markdown, laid out as a PDF."""
+    from fpdf import FPDF
+    from fpdf.fonts import TextStyle
+
+    pdf = FPDF(format="A4")
+    pdf.set_margins(18, 18, 18)
+    pdf.set_auto_page_break(True, margin=18)
+    family, unicode_ok = _setup_font(pdf)
+    pdf.add_page()
+    pdf.set_font(family, size=10)
+    html = _html(state)
+    if not unicode_ok:
+        html = html.translate(_LATIN1).encode("latin-1", "replace").decode("latin-1")
+    styles = {tag: TextStyle(font_family=family, color=_ACCENT, font_size_pt=size, t_margin=top, b_margin=0.4)
+              for tag, size, top in (("h1", 20, 0), ("h2", 15, 5.5), ("h3", 12, 5))}
+    pdf.write_html(html, font_family=family, tag_styles=styles, table_line_separators=True,
+                   li_prefix_color=_ACCENT)
+    return bytes(pdf.output())

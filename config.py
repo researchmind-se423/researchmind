@@ -1,4 +1,4 @@
-"""Merkezi ayarlar. Anahtarlar .env dosyasından okunur."""
+"""Central settings. Keys are read from the .env file."""
 import os
 from pathlib import Path
 
@@ -14,14 +14,23 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")
 
-# Ücretsiz katman modelleri değişebilir; .env ile geçersiz kılınabilir.
+# Free-tier models change over time; they can be overridden in .env.
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")  # gemini | groq
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-# Aynı anahtarla yedek model: ücretsiz katmanda limitler model başına ayrı tutulur.
+# Fallback model on the same key: free-tier limits are counted per model.
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 
-MAX_PAPERS = int(os.getenv("MAX_PAPERS", "6"))
+MAX_PAPERS = int(os.getenv("MAX_PAPERS", "8"))
 MAX_REVISIONS = int(os.getenv("MAX_REVISIONS", "2"))
+
+# Summary length presets: target words, thematic sections, passages given to the Writer and
+# Reader evidence passages taken per paper.
+SUMMARY_LENGTHS = {
+    "short": {"words": "250-350", "themes": 0, "passages": 20, "evidence_per_paper": 2},
+    "medium": {"words": "550-700", "themes": 2, "passages": 36, "evidence_per_paper": 3},
+    "long": {"words": "900-1100", "themes": 3, "passages": 48, "evidence_per_paper": 4},
+}
+SUMMARY_LENGTH = os.getenv("SUMMARY_LENGTH", "medium")

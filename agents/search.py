@@ -1,4 +1,4 @@
-"""Search: alt sorguları OpenAlex / Semantic Scholar / arXiv'de arar, tekrarları ayıklar, sıralar ve filtreler."""
+"""Search: runs the sub-queries on OpenAlex / Semantic Scholar / arXiv, removes duplicates, ranks and filters."""
 import math
 import re
 
@@ -13,12 +13,12 @@ def _tokens(text: str) -> set[str]:
 
 
 def _title_key(title: str) -> str:
-    """Aynı makalenin farklı kaynaklardaki kopyalarını eşlemek için normalize başlık."""
+    """Normalised title, used to match copies of the same paper from different sources."""
     return " ".join(re.findall(r"[a-z0-9]+", title.lower()))
 
 
 def _better(a: Paper, b: Paper) -> Paper:
-    """İki kopyadan arXiv kimlikli / PDF'li / daha dolu olanı seçer, eksik alanları tamamlar."""
+    """Of two copies, keeps the one with an arXiv id / a PDF / more data, and fills its missing fields."""
     score = lambda p: (p.paper_id.startswith("arxiv:"), bool(p.pdf_url), len(p.abstract))
     keep, other = (a, b) if score(a) >= score(b) else (b, a)
     return keep.model_copy(update={
@@ -30,7 +30,7 @@ def _better(a: Paper, b: Paper) -> Paper:
 
 
 def _semantic_scores(question: str, papers: list[Paper], embedder) -> list[float]:
-    """Soru ile başlık+özet arasındaki kosinüs benzerliği, adaylar arasında 0-1'e ölçeklenmiş."""
+    """Cosine similarity between the question and title+abstract, scaled to 0-1 across the candidates."""
     vecs = embedder.embed([f"{p.title}. {p.abstract}"[:2000] for p in papers])
     sims = vecs @ embedder.embed_query(question)
     lo, hi = float(sims.min()), float(sims.max())
@@ -39,14 +39,14 @@ def _semantic_scores(question: str, papers: list[Paper], embedder) -> list[float
 
 def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int,
          question: str = "", embedder=None) -> list[Paper]:
-    """Skor = anlamsal benzerlik + anahtar kelime örtüşmesi + birden çok listede çıkma
-    + yenilik + atıf bonusu. Embedder verilmezse yalnızca sözcük örtüşmesi kullanılır.
+    """Score = semantic similarity + keyword overlap + appearing in several result lists
+    + recency + citation bonus. Without an embedder only keyword overlap is used.
 
-    Tekrarlar hem paper_id hem normalize başlıkla ayıklanır (ör. oa:W.. ve s2:.. aynı makale).
+    Duplicates are removed by paper_id and by normalised title (e.g. oa:W.. and s2:.. of the same paper).
     """
-    merged: dict[str, Paper] = {}   # grup anahtarı -> en iyi kopya
+    merged: dict[str, Paper] = {}   # group key -> best copy
     hits: dict[str, int] = {}
-    alias: dict[str, str] = {}      # paper_id / başlık -> grup anahtarı
+    alias: dict[str, str] = {}      # paper_id / title -> group key
     for results in papers_by_query:
         for p in results:
             tkey = "t:" + _title_key(p.title)
@@ -69,7 +69,7 @@ def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int,
         text = _tokens(p.title) | _tokens(p.abstract)
         overlap = len(kw & text) / len(kw) if kw else 0.0
         recency = min(max((p.year or 2000) - 2015, 0), 10) / 10
-        cites = min(math.log10((p.citation_count or 0) + 1) / 3, 1.0)  # 1000+ atıf = tam puan
+        cites = min(math.log10((p.citation_count or 0) + 1) / 3, 1.0)  # 1000+ citations = full score
         p.relevance = round(semantic.get(gkey, 0.0) + lexical_weight * overlap
                             + 0.3 * (hits[gkey] - 1) + 0.2 * recency + 0.1 * cites, 4)
     ranked = sorted(merged.values(), key=lambda p: p.relevance, reverse=True)
@@ -77,11 +77,11 @@ def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int,
 
 
 def _safe(name: str, fn, *args) -> tuple[list[Paper], str]:
-    """Bir kaynak hata verirse (limit, ağ engeli) boş döner; akış durmaz."""
+    """If a source fails (rate limit, network block) it returns nothing; the pipeline goes on."""
     try:
         return fn(*args), ""
     except Exception as e:
-        return [], f"{name} başarısız: {type(e).__name__}"
+        return [], f"{name} failed: {type(e).__name__}"
 
 
 def search_node(state: ResearchState) -> dict:
@@ -92,7 +92,7 @@ def search_node(state: ResearchState) -> dict:
             ("semantic_scholar", semantic_scholar.search, 10),
             ("arxiv_api", arxiv_api.search, 8),
         ):
-            if name in failed:  # limit/engel veren kaynağı diğer sorgularda bekletmeden atla
+            if name in failed:  # skip a rate-limited/blocked source for the remaining queries
                 continue
             found, note = _safe(name, fn, q, arg)
             results.append(found)
@@ -101,8 +101,8 @@ def search_node(state: ResearchState) -> dict:
                 notes.append(note)
     try:
         embedder = rag.get_embedder()
-    except Exception:  # embedding olmadan da sıralama çalışır
+    except Exception:  # ranking also works without embeddings
         embedder = None
     papers = rank(results, state.keywords, config.MAX_PAPERS, state.question, embedder)
-    log = f"Search: {sum(len(r) for r in results)} sonuç -> {len(papers)} makale seçildi"
-    return {"papers": papers, "log": state.log + [log] + [f"Uyarı: {n}" for n in notes]}
+    log = f"Search: {sum(len(r) for r in results)} results -> {len(papers)} papers selected"
+    return {"papers": papers, "log": state.log + [log] + [f"Warning: {n}" for n in notes]}

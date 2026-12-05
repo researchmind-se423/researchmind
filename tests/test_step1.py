@@ -1,4 +1,4 @@
-"""Adım 1 testleri: ağ ve API anahtarı gerektirmez."""
+"""Step 1 tests: no network or API key needed."""
 from agents import planner, search, writer
 from state import Paper, ResearchState
 from tools import arxiv_api
@@ -35,13 +35,13 @@ def test_rank_dedup_and_order():
 
 def test_planner_fallback(monkeypatch):
     monkeypatch.setattr(planner.llm, "generate_json", lambda p, s="": {"sub_queries": [], "keywords": []})
-    out = planner.planner_node(ResearchState(question="soru?"))
-    assert out["sub_queries"] == ["soru?"]
+    out = planner.planner_node(ResearchState(question="question?"))
+    assert out["sub_queries"] == ["question?"]
 
 
 def test_writer_no_papers():
     out = writer.writer_node(ResearchState(question="x"))
-    assert "bulunamadı" in out["final_summary"]
+    assert "No suitable papers" in out["final_summary"]
 
 
 def test_openalex_to_paper():
@@ -58,7 +58,7 @@ def test_openalex_to_paper():
     w["locations"], w["best_oa_location"] = [], {"pdf_url": "http://x/a.pdf"}
     q = openalex.to_paper(w)
     assert q.paper_id == "oa:W123" and q.pdf_url == "http://x/a.pdf"
-    assert openalex.to_paper({**w, "abstract_inverted_index": None}) is None  # özetsiz makale elenir
+    assert openalex.to_paper({**w, "abstract_inverted_index": None}) is None  # a paper without an abstract is dropped
 
 
 def test_s2_to_paper():
