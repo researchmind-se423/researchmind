@@ -1,7 +1,8 @@
-"""LangGraph iş akışı. Adım 1: Planner -> Search -> Writer."""
+"""LangGraph iş akışı: Planner -> Search -> Reader (ingest + bilgi çıkarma) -> Writer."""
 from langgraph.graph import END, START, StateGraph
 
 from agents.planner import planner_node
+from agents.reader import ingest_node, reader_node
 from agents.search import search_node
 from agents.writer import writer_node
 from state import ResearchState
@@ -11,10 +12,14 @@ def build_graph():
     g = StateGraph(ResearchState)
     g.add_node("planner", planner_node)
     g.add_node("search", search_node)
+    g.add_node("ingest", ingest_node)
+    g.add_node("reader", reader_node)
     g.add_node("writer", writer_node)
     g.add_edge(START, "planner")
     g.add_edge("planner", "search")
-    g.add_edge("search", "writer")
+    g.add_edge("search", "ingest")
+    g.add_edge("ingest", "reader")
+    g.add_edge("reader", "writer")
     g.add_edge("writer", END)
     return g.compile()
 

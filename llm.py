@@ -69,13 +69,22 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
         except Exception as e:  # limit, ağ hatası vb. -> yedeğe geç
             last_err = e
             continue
+        if not out.strip():  # boş cevabı cache'leme, yedeği dene
+            last_err = RuntimeError(f"{name} boş cevap döndürdü")
+            continue
         path.write_text(out, encoding="utf-8")
         return out
     raise RuntimeError(f"Hiçbir LLM sağlayıcısı çalışmadı (anahtarlar .env'de mi?): {last_err}")
 
 
 def generate_json(prompt: str, system: str = "") -> dict | list:
-    """JSON döndürür; model kod bloğu eklese bile ayıklar."""
+    """JSON döndürür; model kod bloğu ya da açıklama eklese bile ayıklar. Olmazsa ValueError."""
     text = generate(prompt, system, json_mode=True).strip()
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"[\[{].*[\]}]", text, re.S)  # metnin içindeki ilk JSON bloğu
+        if m:
+            return json.loads(m.group(0))
+        raise

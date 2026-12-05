@@ -12,7 +12,7 @@ class Paper(BaseModel):
     abstract: str = ""
     pdf_url: Optional[str] = None
     citation_count: Optional[int] = None
-    source: str = "arxiv"               # arxiv | semantic_scholar
+    source: str = "arxiv"               # arxiv | openalex | semantic_scholar
     relevance: float = 0.0
 
 

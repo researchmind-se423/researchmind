@@ -1,4 +1,5 @@
-"""Search: alt sorguları arXiv'de arar, tekrarları ayıklar, sıralar ve filtreler."""
+"""Search: alt sorguları OpenAlex / Semantic Scholar / arXiv'de arar, tekrarları ayıklar, sıralar ve filtreler."""
+import math
 import re
 
 import config
@@ -10,24 +11,49 @@ def _tokens(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]{3,}", text.lower()))
 
 
+def _title_key(title: str) -> str:
+    """Aynı makalenin farklı kaynaklardaki kopyalarını eşlemek için normalize başlık."""
+    return " ".join(re.findall(r"[a-z0-9]+", title.lower()))
+
+
+def _better(a: Paper, b: Paper) -> Paper:
+    """İki kopyadan arXiv kimlikli / PDF'li / daha dolu olanı seçer, eksik alanları tamamlar."""
+    score = lambda p: (p.paper_id.startswith("arxiv:"), bool(p.pdf_url), len(p.abstract))
+    keep, other = (a, b) if score(a) >= score(b) else (b, a)
+    return keep.model_copy(update={
+        "pdf_url": keep.pdf_url or other.pdf_url,
+        "citation_count": keep.citation_count if keep.citation_count is not None else other.citation_count,
+        "year": keep.year or other.year,
+        "authors": keep.authors or other.authors,
+    })
+
+
 def rank(papers_by_query: list[list[Paper]], keywords: list[str], top_k: int) -> list[Paper]:
-    """Skor = anahtar kelime örtüşmesi + birden çok sorguda çıkma bonusu + yenilik bonusu."""
-    merged: dict[str, Paper] = {}
+    """Skor = anahtar kelime örtüşmesi + birden çok listede çıkma + yenilik + atıf bonusu.
+
+    Tekrarlar hem paper_id hem normalize başlıkla ayıklanır (ör. oa:W.. ve s2:.. aynı makale).
+    """
+    merged: dict[str, Paper] = {}   # grup anahtarı -> en iyi kopya
     hits: dict[str, int] = {}
+    alias: dict[str, str] = {}      # paper_id / başlık -> grup anahtarı
     for results in papers_by_query:
         for p in results:
-            merged.setdefault(p.paper_id, p)
-            hits[p.paper_id] = hits.get(p.paper_id, 0) + 1
+            tkey = "t:" + _title_key(p.title)
+            gkey = alias.get(p.paper_id) or alias.get(tkey) or p.paper_id
+            alias[p.paper_id] = alias[tkey] = gkey
+            merged[gkey] = _better(merged[gkey], p) if gkey in merged else p
+            hits[gkey] = hits.get(gkey, 0) + 1
 
     kw = set()
     for k in keywords:
         kw |= _tokens(k)
 
-    for pid, p in merged.items():
+    for gkey, p in merged.items():
         text = _tokens(p.title) | _tokens(p.abstract)
         overlap = len(kw & text) / len(kw) if kw else 0.0
         recency = min(max((p.year or 2000) - 2015, 0), 10) / 10
-        p.relevance = round(overlap + 0.3 * (hits[pid] - 1) + 0.2 * recency, 4)
+        cites = min(math.log10((p.citation_count or 0) + 1) / 3, 1.0)  # 1000+ atıf = tam puan
+        p.relevance = round(overlap + 0.3 * (hits[gkey] - 1) + 0.2 * recency + 0.1 * cites, 4)
     ranked = sorted(merged.values(), key=lambda p: p.relevance, reverse=True)
     return ranked[:top_k]
 
@@ -41,16 +67,19 @@ def _safe(name: str, fn, *args) -> tuple[list[Paper], str]:
 
 
 def search_node(state: ResearchState) -> dict:
-    results, notes = [], []
+    results, notes, failed = [], [], set()
     for q in state.sub_queries:
         for name, fn, arg in (
             ("openalex", openalex.search, 10),
             ("semantic_scholar", semantic_scholar.search, 10),
             ("arxiv_api", arxiv_api.search, 8),
         ):
+            if name in failed:  # limit/engel veren kaynağı diğer sorgularda bekletmeden atla
+                continue
             found, note = _safe(name, fn, q, arg)
             results.append(found)
-            if note and note not in notes:
+            if note:
+                failed.add(name)
                 notes.append(note)
     papers = rank(results, state.keywords, config.MAX_PAPERS)
     log = f"Search: {sum(len(r) for r in results)} sonuç -> {len(papers)} makale seçildi"

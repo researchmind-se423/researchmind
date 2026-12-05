@@ -7,8 +7,9 @@ from state import ResearchState
 
 SYSTEM = (
     "You are an academic writing assistant. Write ONLY from the provided paper abstracts. "
-    "Every factual sentence must end with a citation in the form [arxiv:ID]. "
-    "Do not use outside knowledge and do not invent papers."
+    "Every factual sentence must end with a citation that copies a paper ID exactly as it "
+    "appears in square brackets in the source list, e.g. [arxiv:2301.00001] or [oa:W123]. "
+    "Do not use outside knowledge and do not invent papers or IDs."
 )
 
 

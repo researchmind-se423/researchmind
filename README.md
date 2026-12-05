@@ -11,8 +11,8 @@ Ekip: Azra Er, Batuhan Yılmaz. Teslim: 25 Aralık 2026.
 |---|---|
 | 0: Kurulum, ortak şema, LLM katmanı | Bitti |
 | 1: Planner -> Search -> Writer akışı | Kod hazır, gerçek LLM ile henüz denenmedi |
-| 2: Search geliştirme | Kısmen (OpenAlex, tekrar ayıklama, sıralama) |
-| 3-4: PDF, RAG, Reader, Comparison | Başlanmadı |
+| 2: Search geliştirme | Bitti (OpenAlex, başlığa göre tekrar ayıklama, atıf bonusu, limitli kaynağı atlama) |
+| 3-4: PDF, RAG, Reader, Comparison | PDF + chunk, RAG ve Reader bitti (Reader LLM ile henüz denenmedi); Comparison başlanmadı |
 | 5: Writer + Critic doğrulama döngüsü | Başlanmadı |
 | 6-8: Arayüz, değerlendirme, rapor | Başlanmadı |
 
@@ -40,16 +40,22 @@ Groq (console.groq.com). `.env` dosyasını asla commit etmeyin.
 
 - `state.py`: ajanların ortak veri şeması (değiştirmeden önce birbirinize haber verin)
 - `llm.py`: Gemini/Groq tek arayüzü, cache ve yedek sağlayıcı
-- `graph.py`: LangGraph iş akışı
+- `rag.py`: embedding (`transformers`, BGE) + numpy kosinüs araması, disk cache
+- `graph.py`: LangGraph iş akışı (Planner -> Search -> Ingest -> Reader -> Writer)
 - `agents/`: ajanlar
-- `tools/`: OpenAlex, Semantic Scholar, arXiv istemcileri
+- `tools/`: OpenAlex, Semantic Scholar, arXiv istemcileri; `pdf_parser.py` PDF indirme,
+  bölümleme ve chunk'lama
 - `tests/`: ağ ve anahtar gerektirmeyen testler
 
 ## Bilinen kısıtlar
 
 - Windows Uygulama Denetimi bazı native dosyaları engelleyebiliyor: `chromadb`,
-  `faiss-cpu`, `arxiv`, `sentence-transformers` kullanılmıyor. Vektör araması numpy ile
-  yapılacak, embedding doğrudan `transformers` ile.
+  `faiss-cpu`, `arxiv`, `sentence-transformers` kullanılmıyor. Vektör araması numpy ile,
+  embedding doğrudan `transformers` ile yapılıyor (CPU torch:
+  `pip install torch --index-url https://download.pytorch.org/whl/cpu`). Model ilk
+  çalıştırmada indirilir; yüklenemezse sözcük tabanlı hashing yedeğine geçilir.
+- GROBID Java sunucusu gerektirdiği için kullanılmıyor; bölüm başlıkları PyMuPDF metninden
+  kurallarla bulunuyor.
 - arXiv arama API'si geliştirme sırasında 403, Semantic Scholar anahtarsız 429 verdi.
   Ana arama kaynağı OpenAlex.
 - Her makalenin indirilebilir PDF'i yok; bu durumda özet kullanılacak.
