@@ -12,7 +12,7 @@ Ekip: Azra Er, Batuhan Yılmaz. Teslim: 25 Aralık 2026.
 | 0: Kurulum, ortak şema, LLM katmanı | Bitti |
 | 1: Planner -> Search -> Writer akışı | Bitti, Gemini ile uçtan uca denendi (~1 dk) |
 | 2: Search geliştirme | Bitti (OpenAlex, başlığa göre tekrar ayıklama, anlamsal + sözcük sıralaması, atıf bonusu, limit yönetimi) |
-| 3-4: PDF, RAG, Reader, Comparison | PDF + chunk, RAG ve Reader bitti (gerçek LLM ile denendi); Comparison başlanmadı |
+| 3-4: PDF, RAG, Reader, Comparison | Bitti, gerçek LLM ile denendi |
 | 5: Writer + Critic doğrulama döngüsü | Başlanmadı |
 | 6-8: Arayüz, değerlendirme, rapor | Başlanmadı |
 
@@ -44,7 +44,7 @@ Gemini 2.5 modelleri yeni hesaplara kapalı; varsayılan `gemini-3.5-flash`, yed
 - `state.py`: ajanların ortak veri şeması (değiştirmeden önce birbirinize haber verin)
 - `llm.py`: Gemini/Groq tek arayüzü, cache ve yedek sağlayıcı
 - `rag.py`: embedding (`transformers`, BGE) + numpy kosinüs araması, disk cache
-- `graph.py`: LangGraph iş akışı (Planner -> Search -> Ingest -> Reader -> Writer)
+- `graph.py`: LangGraph iş akışı (Planner -> Search -> Ingest -> Reader -> Comparison -> Writer)
 - `agents/`: ajanlar
 - `tools/`: OpenAlex, Semantic Scholar, arXiv istemcileri; `pdf_parser.py` PDF indirme,
   bölümleme ve chunk'lama

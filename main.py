@@ -20,6 +20,8 @@ def main():
         for field in ("problem", "method", "dataset", "metrics", "key_findings"):
             print(f"    {field}: {getattr(info, field)}")
         print(f"    kanıt: {', '.join(info.evidence_chunk_ids) or '-'}")
+    print("\n== Karşılaştırma tablosu ==")
+    print(state.comparison_table or "(yok)")
     print("\n== Özet ==")
     print(state.final_summary)
 
