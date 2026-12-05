@@ -14,7 +14,7 @@ Team: Azra Er, Batuhan Yılmaz. Due: 25 December 2026.
 | 2: Search improvements | Done (OpenAlex, deduplication by title, semantic + keyword ranking, citation bonus, rate-limit handling) |
 | 3-4: PDF, RAG, Reader, Comparison | Done, tested with a real LLM |
 | 5: Writer + Critic verification loop | Done, tested with a real LLM (example question: 6/9 -> 9/9 supported claims after one revision) |
-| 6: Streamlit interface | Done: dark design from the Figma Make prototype, Claude-style sidebar with past research, live agent pipeline, model choice, follow-up chat, your own sources, How it works page, Markdown / PDF / BibTeX export |
+| 6: Web interface | Done: React app ([researchmind-web](https://github.com/researchmind-se423/researchmind-web)) built from the Figma Make design on a FastAPI layer (`api.py`); Streamlit version kept as a fallback. Dark design, Claude-style sidebar with past research, live agent pipeline, model choice, follow-up chat, your own sources, How it works page, Markdown / PDF / BibTeX export |
 | 7: Evaluation | Done: `eval/` (6 questions; results in `eval/results/`). The manual search time and manual claim check are to be filled in by the team |
 | 8: Report | In progress |
 
@@ -57,8 +57,12 @@ without a Groq key.
 
 ## Running
 
+The web interface lives in the separate `researchmind-web` repository; clone it next to this one
+and build it once (`npm install`, `npm run build`). Then the API serves it at http://localhost:8000:
+
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run app.py
+.\.venv\Scripts\python.exe -m uvicorn api:app --port 8000
+.\.venv\Scripts\python.exe -m streamlit run app.py      # older Streamlit interface
 .\.venv\Scripts\python.exe main.py "research question"
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m eval.run_eval            # evaluation (6 questions, ~15-20 min)
@@ -74,7 +78,9 @@ vary slightly between runs.
 - `state.py`: the agents' shared data schema (tell each other before changing it)
 - `llm.py`: single Gemini/Groq interface, cache and fallback provider
 - `rag.py`: embeddings (`transformers`, BGE) + numpy cosine search, disk cache
-- `app.py`: Streamlit entry point; `ui/`: pages (`research.py`, `how_it_works.py`), the sidebar, HTML components and styles;
+- `api.py`: FastAPI layer for the React app (runs, jobs, follow-up, sources, exports); `runner.py`: runs the graph
+  and tracks per-agent progress
+- `app.py`: Streamlit entry point (older interface); `ui/`: pages (`research.py`, `how_it_works.py`), the sidebar, HTML components and styles;
   `.streamlit/config.toml`: dark theme
 - `report.py`: numbered citations, Markdown / PDF report and BibTeX export
 - `history.py`: finished runs saved under `cache/history/`, reopened from the sidebar without LLM calls

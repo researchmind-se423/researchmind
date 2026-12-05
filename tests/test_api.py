@@ -1,0 +1,65 @@
+"""Web API: view models of a saved run and the endpoints that need no LLM."""
+from fastapi.testclient import TestClient
+
+import api
+import history
+from state import Chunk, Claim, Paper, PaperInfo, ResearchState, Verdict
+
+
+def _state():
+    papers = [Paper(paper_id="arxiv:1", title="A", authors=["Chaitanya, K.", "B"], year=2020, relevance=2.0,
+                    source="arxiv"),
+              Paper(paper_id="user:ab", title="Mine", source="your source", pdf_url="https://x.org/a.pdf")]
+    chunks = [Chunk(chunk_id="arxiv:1#method-0", paper_id="arxiv:1", section="method", text="Local loss.")]
+    return ResearchState(
+        question="Q?", papers=papers, chunks=chunks,
+        infos=[PaperInfo(paper_id="arxiv:1", method="Local loss")],
+        comparison_table="| Paper | Year |\n|---|---|\n| A [arxiv:1] | 2020 |\n\n**Observations**\n\n- Shared data [arxiv:1] [user:ab]",
+        claims=[Claim(claim_id=1, text="A uses a local loss.", chunk_ids=["arxiv:1#method-0"], section="Overview")],
+        verdicts=[Verdict(claim_id=1, label="supported")],
+        final_summary="### Overview\n\nA uses a local loss [arxiv:1].\n\nSecond paragraph [user:ab].",
+        log=["Planner: 4 sub-queries", "Search: 63 results -> 8 papers selected", "Warning: s2 failed",
+             "Writer (first draft): 1 claims", "Critic: 1 supported"])
+
+
+def test_run_view(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "HISTORY_DIR", tmp_path)
+    run_id = history.save(_state(), 77, {"planner": {"status": "done", "seconds": 2, "lines": ["Planner: 4 sub-queries"]}},
+                          model="gemini-lite")
+    view = api.run_view(history.load(run_id))
+    assert view["summary"] == [{"title": "Overview", "paragraphs": ["A uses a local loss [1].", "Second paragraph [2]."]}]
+    assert view["comparison"] == {"header": ["Paper", "Year"], "rows": [["A [1]", "2020"]],
+                                  "observations": ["Shared data [1] [2]"]}
+    assert view["papers"][0]["authors"] == "Chaitanya, K. et al." and view["papers"][0]["source"] == "arXiv"
+    assert view["papers"][1]["score"] == "Your source" and view["papers"][1]["url"] == "https://x.org/a.pdf"
+    g = view["verification"]["groups"][0]
+    assert g["section"] == "Overview" and g["claims"][0]["sources"] == [1] and g["coverage"] == "1 of 1 cite passages"
+    assert view["metrics"]["found"] == 63 and view["metrics"]["mine"] == 1 and view["elapsed"] == "1:17"
+    assert view["agents"][0]["detail"] == "4 sub-queries" and view["agents"][0]["time"] == "2s"
+    assert [r["agent"] for r in view["log"]] == ["Planner", "Search", "Warning", "Writer", "Critic"]
+    assert view["model_name"].startswith("Gemini")
+
+
+def test_endpoints(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "HISTORY_DIR", tmp_path)
+    run_id = history.save(_state(), 10)
+    client = TestClient(api.app)
+    assert client.get("/api/runs").json()[0]["id"] == run_id
+    assert client.get(f"/api/runs/{run_id}").json()["question"] == "Q?"
+    assert client.post(f"/api/runs/{run_id}/rename", json={"title": "New"}).status_code == 200
+    assert client.get("/api/runs").json()[0]["question"] == "New"
+    assert client.get(f"/api/runs/{run_id}/export/bib").text.startswith("@article")
+    assert client.get(f"/api/runs/{run_id}/export/md").status_code == 200
+    assert client.get("/api/runs/missing").status_code == 404
+    assert client.post("/api/sources/upload", files={"file": ("x.pdf", b"<html>")}).status_code == 400
+    assert {m["id"] for m in client.get("/api/models").json()["models"]} == {"gemini-flash", "gemini-lite", "llama"}
+    assert client.post("/api/research", json={"question": " "}).status_code == 400
+    client.delete(f"/api/runs/{run_id}")
+    assert client.get("/api/runs").json() == []
+
+
+def test_agents_view_from_log_only():
+    agents = api.agents_view({}, ["Planner: 4 sub-queries", "Reader: full text for 7/8 papers, 363 chunks",
+                                  "Warning: PDF not available"])
+    ingest = next(a for a in agents if a["id"] == "ingest")
+    assert ingest["status"] == "done" and ingest["warning"] == "PDF not available"
