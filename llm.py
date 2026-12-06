@@ -99,8 +99,11 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
             continue
         path = _CACHE / f"{_key(name, get_model(), system, prompt, json_mode)}.txt"
         if path.exists():  # cached answers cost no quota, so they are used even for exhausted models
-            SERVED.add(name)
-            return path.read_text(encoding="utf-8")
+            cached = path.read_text(encoding="utf-8")
+            if not json_mode or _parses(cached):
+                SERVED.add(name)
+                return cached
+            path.unlink(missing_ok=True)  # a broken answer cached by an older version: ask again
         if f"{name}:{get_model()}" in exhausted():
             last_err = RuntimeError(f"{name} ({get_model()}) daily quota exhausted")
             continue
@@ -111,20 +114,22 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
             if is_daily_quota(e):
                 mark_exhausted(f"{name}:{get_model()}")
             continue
+        _count(name)
         if not out.strip():  # do not cache an empty answer, try the next provider
             last_err = RuntimeError(f"{name} returned an empty answer")
             continue
+        if json_mode and not _parses(out):  # never cache broken JSON, or the step stays broken for good
+            last_err = ValueError(f"{name} returned an answer that is not valid JSON")
+            continue
         path.write_text(out, encoding="utf-8")
-        _count(name)
         SERVED.add(name)
         return out
     raise RuntimeError(f"No LLM provider worked (are the keys in .env?): {last_err}")
 
 
-def generate_json(prompt: str, system: str = "") -> dict | list:
-    """Returns JSON; extracts it even if the model adds a code fence or commentary. Otherwise ValueError."""
-    text = generate(prompt, system, json_mode=True).strip()
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+def _parse_json(text: str) -> dict | list:
+    """Reads JSON even if the model added a code fence or commentary around it. Otherwise ValueError."""
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
     try:
         return json.loads(text)
     except json.JSONDecodeError:
@@ -132,6 +137,19 @@ def generate_json(prompt: str, system: str = "") -> dict | list:
         if m:
             return json.loads(m.group(0))
         raise
+
+
+def _parses(text: str) -> bool:
+    try:
+        _parse_json(text)
+        return True
+    except ValueError:
+        return False
+
+
+def generate_json(prompt: str, system: str = "") -> dict | list:
+    """Returns JSON. A provider whose answer is not valid JSON counts as failed, so the next one is tried."""
+    return _parse_json(generate(prompt, system, json_mode=True))
 
 
 # ---------------------------------------------------------------- model choice and usage counter

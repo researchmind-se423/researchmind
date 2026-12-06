@@ -130,3 +130,35 @@ def test_gemini_request_has_a_timeout(monkeypatch):
     monkeypatch.setattr(llm.config, "LLM_TIMEOUT", 90.0)
     assert llm._call_gemini("", "hi", False) == "ok"
     assert seen["timeout"] == 90000
+
+
+def test_broken_json_is_not_cached_and_the_next_provider_answers(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    answers = iter(['{"queries": ["a", "b"', '{"queries": ["a", "b"]}'])
+    monkeypatch.setitem(llm._PROVIDERS, "gemini", (lambda s, p, j: next(answers), lambda: "k", lambda: "flash"))
+    monkeypatch.setitem(llm._PROVIDERS, "groq", (lambda s, p, j: '```json\n{"queries": ["c"]}\n```', lambda: "k", lambda: "m"))
+    assert llm.generate_json("plan") == {"queries": ["c"]}  # gemini's broken answer -> groq
+    assert len(list(tmp_path.glob("*.txt"))) == 1  # only groq's answer was cached
+    monkeypatch.setitem(llm._PROVIDERS, "groq", (lambda s, p, j: "", lambda: "", lambda: "m"))  # groq gone
+    assert llm.generate_json("plan") == {"queries": ["a", "b"]}  # gemini asked again, not a cached break
+
+
+def test_broken_json_already_in_the_cache_is_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    monkeypatch.setitem(llm._PROVIDERS, "groq", (lambda s, p, j: "", lambda: "", lambda: "m"))
+    monkeypatch.setitem(llm._PROVIDERS, "gemini_lite", (lambda s, p, j: "", lambda: "", lambda: "m"))
+    monkeypatch.setitem(llm._PROVIDERS, "gemini", (lambda s, p, j: '{"ok": true}', lambda: "k", lambda: "flash"))
+    (tmp_path / f"{llm._key('gemini', 'flash', '', 'q', True)}.txt").write_text('{"ok": tru', encoding="utf-8")
+    assert llm.generate_json("q") == {"ok": True}
+    assert llm.generate("q", json_mode=True) == '{"ok": true}'  # the cache now holds the good answer
+
+
+def test_text_answers_are_cached_as_they_are(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    monkeypatch.setitem(llm._PROVIDERS, "gemini", (lambda s, p, j: "not json {", lambda: "k", lambda: "flash"))
+    assert llm.generate("q") == "not json {" and len(list(tmp_path.glob("*.txt"))) == 1
