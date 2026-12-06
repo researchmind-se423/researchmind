@@ -269,11 +269,13 @@ def _settings(s: "Settings"):
             config.MAX_PAPERS = max(3, min(12, s.max_papers))
         if s.max_revisions is not None:
             config.MAX_REVISIONS = max(0, min(3, s.max_revisions))
+        llm.FRESH = s.fresh
         yield {"length": config.SUMMARY_LENGTH, "max_papers": config.MAX_PAPERS,
                "max_revisions": config.MAX_REVISIONS}
     finally:
         for key, value in _DEFAULTS.items():
             setattr(config, key, value)
+        llm.FRESH = False
 
 
 def _active_job() -> dict | None:
@@ -318,6 +320,7 @@ class Settings(BaseModel):
     length: str = ""
     max_papers: int = 0
     max_revisions: int | None = None
+    fresh: bool = False  # ask the models again instead of reusing cached answers
 
 
 class ResearchRequest(Settings):

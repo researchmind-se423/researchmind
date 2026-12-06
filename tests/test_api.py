@@ -112,7 +112,7 @@ def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
 
     def fake_run(state, start, on_update):
         seen.update(papers=config.MAX_PAPERS, revisions=config.MAX_REVISIONS, length=config.SUMMARY_LENGTH,
-                    provider=config.LLM_PROVIDER)
+                    provider=config.LLM_PROVIDER, fresh=api.llm.FRESH)
         api.llm.SERVED.add("groq")  # the chosen model answered: no fallback notice
         return state, 1.0, {}
 
@@ -120,14 +120,16 @@ def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
     client = TestClient(api.app)
     before = client.get("/api/models").json()
     job_id = client.post("/api/research", json={"question": "Q?", "model": "gpt-oss", "length": "short",
-                                                "max_papers": 3, "max_revisions": 0}).json()["job_id"]
+                                                "max_papers": 3, "max_revisions": 0,
+                                                "fresh": True}).json()["job_id"]
     for _ in range(100):
         if client.get(f"/api/jobs/{job_id}").json()["status"] != "running":
             break
         threading_wait(0.05)
     job = client.get(f"/api/jobs/{job_id}").json()
     assert job["status"] == "done" and job["notice"] == ""
-    assert seen == {"papers": 3, "revisions": 0, "length": "short", "provider": "groq"}
+    assert seen == {"papers": 3, "revisions": 0, "length": "short", "provider": "groq", "fresh": True}
+    assert api.llm.FRESH is False
     assert client.get("/api/models").json()["settings"] == before["settings"]
     assert client.get("/api/models").json()["current"] == before["current"]
     assert config.MAX_REVISIONS == api._DEFAULTS["MAX_REVISIONS"]

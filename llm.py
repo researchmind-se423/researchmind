@@ -22,6 +22,8 @@ SERVED: set[str] = set()
 # Requests no provider could answer since the last reset_served(): the agents carry on without them,
 # so the report may be incomplete and the interface says so.
 FAILED: list[str] = []
+# A "fresh" run asks the models again instead of reusing cached answers (the new answers are cached).
+FRESH = False
 # Which model takes over when the chosen one fails: Gemini stays in the Gemini family first.
 FALLBACKS = {"gemini": ["gemini_lite", "groq"], "gemini_lite": ["groq", "gemini"], "groq": ["gemini", "gemini_lite"]}
 _RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
@@ -106,7 +108,7 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
         if not get_key():
             continue
         path = _CACHE / f"{_key(name, get_model(), system, prompt, json_mode)}.txt"
-        if path.exists():  # cached answers cost no quota, so they are used even for exhausted models
+        if path.exists() and not FRESH:  # cached answers cost no quota, so they serve even exhausted models
             cached = path.read_text(encoding="utf-8")
             if not json_mode or _parses(cached):
                 SERVED.add(name)

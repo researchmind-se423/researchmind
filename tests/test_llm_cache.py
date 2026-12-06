@@ -210,3 +210,15 @@ def test_unanswered_requests_are_reported(tmp_path, monkeypatch):
     assert "2 model requests got no answer" in llm.fallback_note()
     llm.reset_served()
     assert llm.fallback_note() == ""
+
+
+def test_fresh_run_asks_again_and_refreshes_the_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    answers = iter(["first", "second"])
+    monkeypatch.setitem(llm._PROVIDERS, "gemini", (lambda s, p, j: next(answers), lambda: "k", lambda: "flash"))
+    assert llm.generate("q") == "first" and llm.generate("q") == "first"  # cached
+    monkeypatch.setattr(llm, "FRESH", True)
+    assert llm.generate("q") == "second"
+    monkeypatch.setattr(llm, "FRESH", False)
+    assert llm.generate("q") == "second"  # the fresh answer replaced the cached one
