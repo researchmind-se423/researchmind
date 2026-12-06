@@ -17,6 +17,11 @@ SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")
 # Free-tier models change over time; they can be overridden in .env.
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")  # gemini | groq
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+# Seconds an LLM request may take before it is cancelled and retried (a hung connection otherwise
+# blocks the whole pipeline).
+LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "90"))
+# Papers the Reader extracts at the same time (each one is a separate LLM request).
+READER_WORKERS = int(os.getenv("READER_WORKERS", "3"))
 # Fallback model on the same key: free-tier limits are counted per model.
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")

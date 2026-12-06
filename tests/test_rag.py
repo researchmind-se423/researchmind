@@ -215,3 +215,26 @@ def test_openalex_retries_on_429(tmp_path, monkeypatch):
     monkeypatch.setattr(openalex.time, "sleep", lambda s: None)
     monkeypatch.setattr(openalex.requests, "get", lambda *a, **k: R(next(codes)))
     assert openalex.search("q") == []
+
+
+def test_reader_node_reads_papers_in_parallel_and_keeps_order(monkeypatch):
+    import threading
+    import time
+    from state import ResearchState
+    active, peak, lock = [0], [0], threading.Lock()
+
+    def slow(prompt, s=""):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        time.sleep(0.05 if "Paper: A" in prompt else 0.01)  # the first paper finishes last
+        with lock:
+            active[0] -= 1
+        return {"problem": prompt.split("\n")[0], "problem_ids": []}
+
+    monkeypatch.setattr(reader.llm, "generate_json", slow)
+    monkeypatch.setattr(reader.config, "READER_WORKERS", 3)
+    papers = [Paper(paper_id="arxiv:1", title="A"), Paper(paper_id="arxiv:2", title="B")]
+    out = reader.reader_node(ResearchState(question="q", papers=papers, chunks=_paper_chunks()))
+    assert [i.paper_id for i in out["infos"]] == ["arxiv:1", "arxiv:2"]
+    assert out["infos"][0].problem == "Paper: A" and peak[0] == 2

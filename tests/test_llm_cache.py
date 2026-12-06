@@ -109,3 +109,24 @@ def test_exhausted_models_survive_a_restart(monkeypatch):
     monkeypatch.setattr(llm, "_EXHAUSTED", set())  # a new process: only the usage file remembers
     assert f"gemini:{config.GEMINI_MODEL}" in llm.exhausted()
     assert llm.remaining("gemini-flash") == 0
+
+
+def test_gemini_request_has_a_timeout(monkeypatch):
+    """A hung connection must not block the pipeline: the client gets a timeout in milliseconds."""
+    from google import genai
+    seen = {}
+
+    class FakeClient:
+        def __init__(self, api_key=None, http_options=None):
+            seen["timeout"] = http_options.timeout
+
+            class Models:
+                @staticmethod
+                def generate_content(**kw):
+                    return type("R", (), {"text": "ok"})()
+            self.models = Models()
+
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    monkeypatch.setattr(llm.config, "LLM_TIMEOUT", 90.0)
+    assert llm._call_gemini("", "hi", False) == "ok"
+    assert seen["timeout"] == 90000

@@ -50,7 +50,8 @@ def _call_gemini(system: str, prompt: str, json_mode: bool, model: str | None = 
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
+    client = genai.Client(api_key=config.GEMINI_API_KEY,
+                          http_options=types.HttpOptions(timeout=int(config.LLM_TIMEOUT * 1000)))
     cfg = types.GenerateContentConfig(
         system_instruction=system or None,
         response_mime_type="application/json" if json_mode else None,
@@ -64,7 +65,7 @@ def _call_gemini(system: str, prompt: str, json_mode: bool, model: str | None = 
 def _call_groq(system: str, prompt: str, json_mode: bool) -> str:
     from groq import Groq
 
-    client = Groq(api_key=config.GROQ_API_KEY)
+    client = Groq(api_key=config.GROQ_API_KEY, timeout=config.LLM_TIMEOUT)
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
