@@ -67,7 +67,8 @@ def test_daily_quota_model_is_skipped_afterwards(tmp_path, monkeypatch):
     assert calls == ["a"]  # the exhausted model is not called again
 
 
-def test_retry_waits_for_the_requested_delay():
+def test_retry_waits_for_the_requested_delay_but_not_long():
+    """A short requested delay is honoured; a long one is capped so a fallback can take over sooner."""
     class Outcome:
         def exception(self):
             return RuntimeError("429 ... 'retryDelay': '38s' ... PerMinute")
@@ -76,7 +77,15 @@ def test_retry_waits_for_the_requested_delay():
         outcome = Outcome()
         attempt_number = 1
 
-    assert llm._wait(State()) == 39
+    assert llm._wait(State()) == 20
+
+    class Short(State):
+        class outcome:
+            @staticmethod
+            def exception():
+                return RuntimeError("429 'retryDelay': '5s'")
+
+    assert llm._wait(Short()) == 6
     assert llm.is_daily_quota(RuntimeError("GenerateRequestsPerDayPerProjectPerModel"))
     assert not llm.is_daily_quota(RuntimeError("GenerateRequestsPerMinutePerProjectPerModel"))
 
@@ -162,3 +171,42 @@ def test_text_answers_are_cached_as_they_are(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
     monkeypatch.setitem(llm._PROVIDERS, "gemini", (lambda s, p, j: "not json {", lambda: "k", lambda: "flash"))
     assert llm.generate("q") == "not json {" and len(list(tmp_path.glob("*.txt"))) == 1
+
+
+def test_fallback_order_stays_in_the_gemini_family_first(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    tried = []
+
+    def make(name, ok):
+        def call(s, p, j):
+            tried.append(name)
+            if not ok:
+                raise RuntimeError("down")
+            return name
+        return call
+
+    monkeypatch.setitem(llm._PROVIDERS, "gemini", (make("gemini", False), lambda: "k", lambda: "flash"))
+    monkeypatch.setitem(llm._PROVIDERS, "gemini_lite", (make("gemini_lite", True), lambda: "k", lambda: "lite"))
+    monkeypatch.setitem(llm._PROVIDERS, "groq", (make("groq", True), lambda: "k", lambda: "oss"))
+    assert llm.generate("x") == "gemini_lite" and tried == ["gemini", "gemini_lite"]
+
+
+def test_unanswered_requests_are_reported(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "_CACHE", tmp_path)
+    monkeypatch.setattr(llm, "_EXHAUSTED", set())
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    for name in ("gemini", "gemini_lite", "groq"):
+        monkeypatch.setitem(llm._PROVIDERS, name, (lambda s, p, j: (_ for _ in ()).throw(RuntimeError("down")),
+                                                   lambda: "k", lambda: name))
+    llm.reset_served()
+    assert llm.fallback_note() == ""
+    for prompt in ("a", "b"):
+        try:
+            llm.generate(prompt)
+        except RuntimeError:
+            pass
+    assert "2 model requests got no answer" in llm.fallback_note()
+    llm.reset_served()
+    assert llm.fallback_note() == ""

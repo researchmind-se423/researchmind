@@ -213,6 +213,7 @@ def run_view(record: dict) -> dict:
         "id": record["id"], "question": record.get("title") or state.question, "created": record["created"],
         "model": model, "model_name": config.MODELS.get(model, {}).get("name", ""),
         "updated": bool(record.get("updated")), "elapsed": fmt_seconds(record["elapsed"]),
+        "incomplete": "incomplete" in (record.get("note") or ""),
         "agents": agents_view(record.get("agents") or {}, state.log),
         "metrics": metrics_view(state, record["elapsed"], (record.get("settings") or {}).get("max_revisions")), "summary": summary_view(state),
         "papers": papers_view(state), "comparison": comparison_view(state),
@@ -278,8 +279,7 @@ def _start_job(kind: str, work, question: str = "", target: str | None = None) -
         with _LOCK:
             llm.reset_served()
             try:
-                job["run_id"] = work(job)
-                job["notice"] = llm.fallback_note()
+                job["run_id"] = work(job)  # sets job["notice"] while the run's model choice still applies
                 job["status"] = "done"
             except Exception as e:  # LLM quota, network error etc.: shown in the interface
                 job["status"], job["error"] = "error", f"{type(e).__name__}: {e}"
@@ -403,7 +403,8 @@ def research(body: ResearchRequest):
             if body.only_mine and mine:
                 state, start = state.model_copy(update={"papers": mine}), "ingest"
             result, elapsed, agents = runner.run(state, start, _progress(job))
-            return history.save(result, elapsed, agents, model=llm.current_model(), note=llm.fallback_note(),
+            job["notice"] = llm.fallback_note()
+            return history.save(result, elapsed, agents, model=llm.current_model(), note=job["notice"],
                                 settings=chosen)
 
     return {"job_id": _start_job("research", work, question=body.question.strip())}
@@ -458,6 +459,7 @@ def add_sources(run_id: str, body: SourcesRequest):
             if state is not record["state"]:
                 state = ResearchState(**graph.build_graph("comparison").invoke(state))
                 history.update(run_id, state=state, updated=True, settings=chosen)
+            job["notice"] = llm.fallback_note()
         return run_id
 
     return {"job_id": _start_job("sources", work, question=record["state"].question, target=run_id)}

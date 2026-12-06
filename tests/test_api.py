@@ -110,6 +110,7 @@ def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
     def fake_run(state, start, on_update):
         seen.update(papers=config.MAX_PAPERS, revisions=config.MAX_REVISIONS, length=config.SUMMARY_LENGTH,
                     provider=config.LLM_PROVIDER)
+        api.llm.SERVED.add("groq")  # the chosen model answered: no fallback notice
         return state, 1.0, {}
 
     monkeypatch.setattr(api.runner, "run", fake_run)
@@ -122,7 +123,7 @@ def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
             break
         threading_wait(0.05)
     job = client.get(f"/api/jobs/{job_id}").json()
-    assert job["status"] == "done"
+    assert job["status"] == "done" and job["notice"] == ""
     assert seen == {"papers": 3, "revisions": 0, "length": "short", "provider": "groq"}
     assert client.get("/api/models").json()["settings"] == before["settings"]
     assert client.get("/api/models").json()["current"] == before["current"]

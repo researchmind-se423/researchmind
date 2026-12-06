@@ -19,6 +19,11 @@ _USAGE = config.CACHE_DIR / "usage.json"
 _USAGE_LOCK = threading.Lock()
 # Providers that answered since the last reset_served(): shows the UI when a fallback took over.
 SERVED: set[str] = set()
+# Requests no provider could answer since the last reset_served(): the agents carry on without them,
+# so the report may be incomplete and the interface says so.
+FAILED: list[str] = []
+# Which model takes over when the chosen one fails: Gemini stays in the Gemini family first.
+FALLBACKS = {"gemini": ["gemini_lite", "groq"], "gemini_lite": ["groq", "gemini"], "groq": ["gemini", "gemini_lite"]}
 _RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
 
 
@@ -32,11 +37,13 @@ def _wait(state) -> float:
     err = state.outcome.exception() if state.outcome else None
     m = _RETRY_DELAY.search(str(err)) if err else None
     if m:
-        return min(float(m.group(1)) + 1, 65)
-    return wait_exponential(min=2, max=30)(state)
+        return min(float(m.group(1)) + 1, 20)
+    return wait_exponential(min=2, max=10)(state)
 
 
-_retry = retry(stop=stop_after_attempt(4), wait=_wait, reraise=True,
+# One retry, then the next provider takes over: waiting minutes on one model's rate limit is
+# slower than letting a fallback answer.
+_retry = retry(stop=stop_after_attempt(2), wait=_wait, reraise=True,
                retry=retry_if_exception(lambda e: not is_daily_quota(e)))
 
 
@@ -91,7 +98,8 @@ _PROVIDERS = {
 
 def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
     """Generates text. Checks the cache first, then the main provider, then the fallbacks on error."""
-    order = [config.LLM_PROVIDER] + [p for p in _PROVIDERS if p != config.LLM_PROVIDER]
+    chosen = config.LLM_PROVIDER
+    order = [chosen] + [p for p in FALLBACKS.get(chosen, _PROVIDERS) if p != chosen]
     last_err: Exception | None = None
     for name in order:
         call, get_key, get_model = _PROVIDERS[name]
@@ -124,6 +132,7 @@ def generate(prompt: str, system: str = "", json_mode: bool = False) -> str:
         path.write_text(out, encoding="utf-8")
         SERVED.add(name)
         return out
+    FAILED.append(f"{type(last_err).__name__}: {last_err}" if last_err else "no key")
     raise RuntimeError(f"No LLM provider worked (are the keys in .env?): {last_err}")
 
 
@@ -199,19 +208,23 @@ def current_model() -> str:
 
 def reset_served() -> None:
     SERVED.clear()
+    FAILED.clear()
 
 
 def fallback_note() -> str:
     """'Gemini 3.5 Flash was unavailable; Flash-Lite answered instead.' or '' if the choice was used."""
     chosen = config.LLM_PROVIDER
     others = [p for p in SERVED if p != chosen]
+    missing = (f"{len(FAILED)} model request{'s' if len(FAILED) != 1 else ''} got no answer from any model "
+               "(daily quota used up or network trouble), so parts of this report may be incomplete."
+               if FAILED else "")
     if not others:
-        return ""
+        return missing
     names = ", ".join(config.MODELS[config.PROVIDER_TO_MODEL[p]]["short"] for p in others
                       if p in config.PROVIDER_TO_MODEL)
     head = config.MODELS[current_model()]["name"]
     return (f"{head} was not available for every request; {names} answered "
-            f"{'some' if chosen in SERVED else 'all'} of them automatically.")
+            f"{'some' if chosen in SERVED else 'all'} of them automatically. {missing}").strip()
 
 
 def mark_exhausted(key: str) -> None:
