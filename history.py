@@ -24,7 +24,7 @@ def _slug(text: str) -> str:
 
 
 def save(state: ResearchState, elapsed: float, agents: dict | None = None, model: str = "",
-         note: str = "") -> str:
+         note: str = "", settings: dict | None = None) -> str:
     """Saves a finished run and returns its id."""
     created = datetime.now()
     run_id = f"{created:%Y%m%d-%H%M%S}-{_slug(state.question)}"
@@ -35,6 +35,7 @@ def save(state: ResearchState, elapsed: float, agents: dict | None = None, model
         "summary_length": config.SUMMARY_LENGTH,
         "agents": agents or {},
         "model": model,
+        "settings": settings or {},
         "note": note,
         "title": "",
         "conversation": [],

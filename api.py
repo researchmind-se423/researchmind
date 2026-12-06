@@ -13,6 +13,7 @@ import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -189,7 +190,8 @@ def log_view(state: ResearchState, agents: dict) -> list[dict]:
     return rows
 
 
-def metrics_view(state: ResearchState, elapsed: float) -> dict:
+def metrics_view(state: ResearchState, elapsed: float, max_revisions: int | None = None) -> dict:
+    """max_revisions is the run's own limit (None for runs saved before it was recorded)."""
     counts = report.verification_counts(state)
     total = sum(counts.values())
     found = next((l for l in state.log if l.startswith("Search:")), "")
@@ -199,7 +201,7 @@ def metrics_view(state: ResearchState, elapsed: float) -> dict:
             "full_text": len(full_text), "passages": len(state.chunks),
             "supported": counts["supported"], "claims": total,
             "supported_pct": round(100 * counts["supported"] / total) if total else 0,
-            "revisions": state.revision_count, "max_revisions": config.MAX_REVISIONS,
+            "revisions": state.revision_count, "max_revisions": max_revisions,
             "time": fmt_seconds(elapsed), "words": len(state.final_summary.split()),
             "mine": sum(user_sources.is_user(p.paper_id) for p in state.papers)}
 
@@ -212,7 +214,7 @@ def run_view(record: dict) -> dict:
         "model": model, "model_name": config.MODELS.get(model, {}).get("name", ""),
         "updated": bool(record.get("updated")), "elapsed": fmt_seconds(record["elapsed"]),
         "agents": agents_view(record.get("agents") or {}, state.log),
-        "metrics": metrics_view(state, record["elapsed"]), "summary": summary_view(state),
+        "metrics": metrics_view(state, record["elapsed"], (record.get("settings") or {}).get("max_revisions")), "summary": summary_view(state),
         "papers": papers_view(state), "comparison": comparison_view(state),
         "verification": verification_view(state),
         "reader": [{"title": next((p.title for p in state.papers if p.paper_id == i.paper_id), i.paper_id),
@@ -231,15 +233,29 @@ def source_view(p: Paper) -> dict:
 
 # ---------------------------------------------------------------- background jobs
 
-def _apply_settings(s: "Settings") -> None:
-    if s.model in config.MODELS:
-        llm.set_model(s.model)
-    if s.length in config.SUMMARY_LENGTHS:
-        config.SUMMARY_LENGTH = s.length
-    if s.max_papers:
-        config.MAX_PAPERS = max(3, min(12, s.max_papers))
-    if s.max_revisions is not None:
-        config.MAX_REVISIONS = max(0, min(3, s.max_revisions))
+# The server's own settings, as .env set them: a run's choices never change these.
+_DEFAULTS = {"LLM_PROVIDER": config.LLM_PROVIDER, "SUMMARY_LENGTH": config.SUMMARY_LENGTH,
+             "MAX_PAPERS": config.MAX_PAPERS, "MAX_REVISIONS": config.MAX_REVISIONS}
+
+
+@contextmanager
+def _settings(s: "Settings"):
+    """Applies one run's choices for as long as it runs, then puts the defaults back. The agents read
+    config, and only one job runs at a time, so this cannot leak into another run."""
+    try:
+        if s.model in config.MODELS:
+            llm.set_model(s.model)
+        if s.length in config.SUMMARY_LENGTHS:
+            config.SUMMARY_LENGTH = s.length
+        if s.max_papers:
+            config.MAX_PAPERS = max(3, min(12, s.max_papers))
+        if s.max_revisions is not None:
+            config.MAX_REVISIONS = max(0, min(3, s.max_revisions))
+        yield {"length": config.SUMMARY_LENGTH, "max_papers": config.MAX_PAPERS,
+               "max_revisions": config.MAX_REVISIONS}
+    finally:
+        for key, value in _DEFAULTS.items():
+            setattr(config, key, value)
 
 
 def _active_job() -> dict | None:
@@ -319,9 +335,9 @@ def _record(run_id: str) -> dict:
 
 @app.get("/api/models")
 def models():
-    return {"current": llm.current_model(),
-            "settings": {"length": config.SUMMARY_LENGTH, "max_papers": config.MAX_PAPERS,
-                         "max_revisions": config.MAX_REVISIONS},
+    return {"current": config.PROVIDER_TO_MODEL.get(_DEFAULTS["LLM_PROVIDER"], "gemini-flash"),
+            "settings": {"length": _DEFAULTS["SUMMARY_LENGTH"], "max_papers": _DEFAULTS["MAX_PAPERS"],
+                         "max_revisions": _DEFAULTS["MAX_REVISIONS"]},
             "models": [{"id": mid, "name": m["name"], "short": m["short"], "about": m["about"], "limit": m["limit"],
                         "remaining": llm.remaining(mid), "has_key": llm.has_key(mid)}
                        for mid, m in config.MODELS.items()]}
@@ -381,13 +397,14 @@ def research(body: ResearchRequest):
     mine = [_SOURCES[i] for i in body.source_ids if i in _SOURCES]
 
     def work(job):
-        _apply_settings(body)
-        state = ResearchState(question=body.question.strip(), user_papers=mine)
-        start = "planner"
-        if body.only_mine and mine:
-            state, start = state.model_copy(update={"papers": mine}), "ingest"
-        result, elapsed, agents = runner.run(state, start, _progress(job))
-        return history.save(result, elapsed, agents, model=llm.current_model(), note=llm.fallback_note())
+        with _settings(body) as chosen:
+            state = ResearchState(question=body.question.strip(), user_papers=mine)
+            start = "planner"
+            if body.only_mine and mine:
+                state, start = state.model_copy(update={"papers": mine}), "ingest"
+            result, elapsed, agents = runner.run(state, start, _progress(job))
+            return history.save(result, elapsed, agents, model=llm.current_model(), note=llm.fallback_note(),
+                                settings=chosen)
 
     return {"job_id": _start_job("research", work, question=body.question.strip())}
 
@@ -423,6 +440,7 @@ def ask(run_id: str, body: AskRequest):
         history.add_messages(run_id, {"role": "user", "text": body.text.strip()}, answer)
         notice = llm.fallback_note()
     finally:
+        config.LLM_PROVIDER = _DEFAULTS["LLM_PROVIDER"]
         _LOCK.release()
     return {"run": run_view(_record(run_id)), "notice": notice}
 
@@ -435,11 +453,11 @@ def add_sources(run_id: str, body: SourcesRequest):
         raise HTTPException(400, "No ready sources")
 
     def work(job):
-        _apply_settings(body)
-        state = graph.add_sources(record["state"], papers)
-        if state is not record["state"]:
-            state = ResearchState(**graph.build_graph("comparison").invoke(state))
-            history.update(run_id, state=state, updated=True)
+        with _settings(body) as chosen:
+            state = graph.add_sources(record["state"], papers)
+            if state is not record["state"]:
+                state = ResearchState(**graph.build_graph("comparison").invoke(state))
+                history.update(run_id, state=state, updated=True, settings=chosen)
         return run_id
 
     return {"job_id": _start_job("sources", work, question=record["state"].question, target=run_id)}

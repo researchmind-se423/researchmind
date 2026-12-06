@@ -97,3 +97,46 @@ def test_one_job_at_a_time_and_active_job(tmp_path, monkeypatch):
         threading.Event().wait(0.05)
     assert client.get(f"/api/jobs/{job_id}").json()["status"] == "done"
     assert client.get("/api/jobs/active").json() == {"job": None}
+
+
+def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
+    """A run's choices (model, length, papers, revisions) apply only while it runs: the server's
+    defaults stay as they were, and the report shows the run's own revision limit."""
+    import config
+    monkeypatch.setattr(history, "HISTORY_DIR", tmp_path)
+    monkeypatch.setattr(api, "_JOBS", {})
+    seen = {}
+
+    def fake_run(state, start, on_update):
+        seen.update(papers=config.MAX_PAPERS, revisions=config.MAX_REVISIONS, length=config.SUMMARY_LENGTH,
+                    provider=config.LLM_PROVIDER)
+        return state, 1.0, {}
+
+    monkeypatch.setattr(api.runner, "run", fake_run)
+    client = TestClient(api.app)
+    before = client.get("/api/models").json()
+    job_id = client.post("/api/research", json={"question": "Q?", "model": "gpt-oss", "length": "short",
+                                                "max_papers": 3, "max_revisions": 0}).json()["job_id"]
+    for _ in range(100):
+        if client.get(f"/api/jobs/{job_id}").json()["status"] != "running":
+            break
+        threading_wait(0.05)
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert job["status"] == "done"
+    assert seen == {"papers": 3, "revisions": 0, "length": "short", "provider": "groq"}
+    assert client.get("/api/models").json()["settings"] == before["settings"]
+    assert client.get("/api/models").json()["current"] == before["current"]
+    assert config.MAX_REVISIONS == api._DEFAULTS["MAX_REVISIONS"]
+    run = client.get(f"/api/runs/{job['run_id']}").json()
+    assert run["metrics"]["max_revisions"] == 0
+
+
+def test_old_runs_have_no_revision_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "HISTORY_DIR", tmp_path)
+    run_id = history.save(_state(), 10)
+    assert api.run_view(history.load(run_id))["metrics"]["max_revisions"] is None
+
+
+def threading_wait(seconds):
+    import threading
+    threading.Event().wait(seconds)
