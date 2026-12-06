@@ -141,3 +141,15 @@ def test_old_runs_have_no_revision_limit(tmp_path, monkeypatch):
 def threading_wait(seconds):
     import threading
     threading.Event().wait(seconds)
+
+
+def test_user_sources_survive_a_restart_and_unknown_ones_are_refused(tmp_path, monkeypatch):
+    from state import Paper
+    monkeypatch.setattr(api, "_SOURCES_DIR", tmp_path / "src")
+    paper = Paper(paper_id="user:abc123", title="Mine", abstract="x", source="your source")
+    api._keep_source(paper)  # what an upload or a link does
+    assert api._sources(["user:abc123"])[0].title == "Mine"  # read back from disk, as after a restart
+    client = TestClient(api.app)
+    for ids in (["user:gone"], ["../../x"], ["arxiv:1"]):
+        r = client.post("/api/research", json={"question": "Q?", "source_ids": ids})
+        assert r.status_code == 400 and "add them again" in r.json()["detail"]

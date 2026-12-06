@@ -37,7 +37,24 @@ _LOCK = threading.Lock()          # one job at a time
 _START = threading.Lock()         # makes "is a job running?" + starting one atomic
 _JOBS: dict[str, dict] = {}
 BUSY = "Another research is still running. Wait for it to finish, then try again."
-_SOURCES: dict[str, Paper] = {}   # sources the user added, by paper id
+_SOURCES_DIR = config.CACHE_DIR / "user_sources"   # sources the user added, kept across restarts
+SOURCES_GONE = "Some of your sources are no longer available. Please add them again."
+
+
+def _keep_source(paper: Paper) -> None:
+    _SOURCES_DIR.mkdir(exist_ok=True)
+    (_SOURCES_DIR / f"{paper.paper_id.replace(':', '_')}.json").write_text(paper.model_dump_json(), encoding="utf-8")
+
+
+def _sources(ids: list[str]) -> list[Paper]:
+    """The user's sources by id. An unknown id is an error, never silently left out of a research."""
+    papers = []
+    for i in ids:
+        file = _SOURCES_DIR / f"{i.replace(':', '_')}.json"
+        if not user_sources.is_user(i) or "/" in i or "\\" in i or not file.exists():
+            raise HTTPException(400, SOURCES_GONE)
+        papers.append(Paper.model_validate_json(file.read_text(encoding="utf-8")))
+    return papers
 
 AGENT_NAMES = {"planner": "Planner", "search": "Search", "ingest": "Ingest", "reader": "Reader",
                "comparison": "Comparison", "writer": "Writer", "critic": "Critic"}
@@ -394,7 +411,7 @@ def export(run_id: str, kind: str):
 def research(body: ResearchRequest):
     if not body.question.strip():
         raise HTTPException(400, "Please enter a research question.")
-    mine = [_SOURCES[i] for i in body.source_ids if i in _SOURCES]
+    mine = _sources(body.source_ids)
 
     def work(job):
         with _settings(body) as chosen:
@@ -449,7 +466,7 @@ def ask(run_id: str, body: AskRequest):
 @app.post("/api/runs/{run_id}/sources")
 def add_sources(run_id: str, body: SourcesRequest):
     record = _record(run_id)
-    papers = [_SOURCES[i] for i in body.source_ids if i in _SOURCES]
+    papers = _sources(body.source_ids)
     if not papers:
         raise HTTPException(400, "No ready sources")
 
@@ -471,7 +488,7 @@ async def upload(file: UploadFile = File(...)):
         paper = user_sources.from_upload(file.filename or "paper.pdf", await file.read())
     except ValueError as e:
         raise HTTPException(400, str(e))
-    _SOURCES[paper.paper_id] = paper
+    _keep_source(paper)
     return source_view(paper)
 
 
@@ -481,7 +498,7 @@ def link(body: LinkRequest):
         paper = user_sources.from_link(body.link)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    _SOURCES[paper.paper_id] = paper
+    _keep_source(paper)
     return source_view(paper)
 
 
