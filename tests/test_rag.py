@@ -238,3 +238,52 @@ def test_reader_node_reads_papers_in_parallel_and_keeps_order(monkeypatch):
     out = reader.reader_node(ResearchState(question="q", papers=papers, chunks=_paper_chunks()))
     assert [i.paper_id for i in out["infos"]] == ["arxiv:1", "arxiv:2"]
     assert out["infos"][0].problem == "Paper: A" and peak[0] == 2
+
+
+def test_search_runs_sources_at_the_same_time_and_keeps_order(monkeypatch):
+    import threading
+    import time as _time
+    from state import Paper, ResearchState
+    running, peak, lock = [0], [0], threading.Lock()
+    seen = []
+
+    def source(tag):
+        def fn(q, n=10):
+            with lock:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+            _time.sleep(0.05)
+            with lock:
+                running[0] -= 1
+                seen.append((tag, q))
+            return [Paper(paper_id=f"{tag}:{q}", title=f"{tag} {q}", abstract="x")]
+        return fn
+
+    monkeypatch.setattr(search.openalex, "search", source("oa"))
+    monkeypatch.setattr(search.semantic_scholar, "search", source("s2"))
+    monkeypatch.setattr(search.arxiv_api, "search", source("ax"))
+    monkeypatch.setattr(search.rag, "get_embedder", lambda: (_ for _ in ()).throw(RuntimeError("off")))
+    captured = {}
+    monkeypatch.setattr(search, "rank", lambda results, *a, **k: captured.setdefault("r", results) and [])
+    search.search_node(ResearchState(question="x", sub_queries=["a", "b"]))
+    assert peak[0] == 3  # the three sources overlap
+    assert [r[0].paper_id for r in captured["r"]] == ["oa:a", "s2:a", "ax:a", "oa:b", "s2:b", "ax:b"]
+    assert [q for t, q in seen if t == "ax"] == ["a", "b"]  # each source keeps its own order
+
+
+def test_openalex_sends_mailto_only_when_set(tmp_path, monkeypatch):
+    from tools import openalex
+    sent = []
+
+    class Resp:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"results": []}
+
+    monkeypatch.setattr(openalex, "_CACHE", tmp_path)
+    monkeypatch.setattr(openalex.requests, "get", lambda url, params, **kw: sent.append(params) or Resp())
+    monkeypatch.setattr(openalex.config, "OPENALEX_MAILTO", "")
+    openalex.search("q1")
+    monkeypatch.setattr(openalex.config, "OPENALEX_MAILTO", "me@example.org")
+    openalex.search("q2")
+    assert "mailto" not in sent[0] and sent[1]["mailto"] == "me@example.org"

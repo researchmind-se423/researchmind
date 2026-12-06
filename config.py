@@ -13,6 +13,8 @@ CACHE_DIR.mkdir(exist_ok=True)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")
+# OpenAlex answers faster and more reliably ("polite pool") when requests carry a contact e-mail.
+OPENALEX_MAILTO = os.getenv("OPENALEX_MAILTO", "")
 
 # Free-tier models change over time; they can be overridden in .env.
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")  # gemini | groq
