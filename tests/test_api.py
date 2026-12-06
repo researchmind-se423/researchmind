@@ -52,7 +52,7 @@ def test_endpoints(tmp_path, monkeypatch):
     assert client.get(f"/api/runs/{run_id}/export/md").status_code == 200
     assert client.get("/api/runs/missing").status_code == 404
     assert client.post("/api/sources/upload", files={"file": ("x.pdf", b"<html>")}).status_code == 400
-    assert {m["id"] for m in client.get("/api/models").json()["models"]} == {"gemini-flash", "gemini-lite", "llama"}
+    assert {m["id"] for m in client.get("/api/models").json()["models"]} == {"gemini-flash", "gemini-lite", "gpt-oss"}
     assert client.post("/api/research", json={"question": " "}).status_code == 400
     client.delete(f"/api/runs/{run_id}")
     assert client.get("/api/runs").json() == []

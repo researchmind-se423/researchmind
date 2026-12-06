@@ -24,7 +24,7 @@ LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "90"))
 READER_WORKERS = int(os.getenv("READER_WORKERS", "3"))
 # Fallback model on the same key: free-tier limits are counted per model.
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
 # Models the user can pick in the app: id -> llm.py provider, names, and the free-tier requests per
 # day. The limits are estimates for the usage counter (the APIs do not report what is left) and can
@@ -34,8 +34,8 @@ MODELS = {
                      "about": "Balanced speed and reasoning", "limit": int(os.getenv("LIMIT_GEMINI_FLASH", "20"))},
     "gemini-lite": {"provider": "gemini_lite", "name": "Gemini 3.5 Flash-Lite", "short": "Flash-Lite",
                     "about": "Fastest, separate quota", "limit": int(os.getenv("LIMIT_GEMINI_LITE", "20"))},
-    "llama": {"provider": "groq", "name": "Llama 3.3 70B (Groq)", "short": "Llama 70B",
-              "about": "Open-weight model, needs a Groq key", "limit": int(os.getenv("LIMIT_GROQ", "1000"))},
+    "gpt-oss": {"provider": "groq", "name": "GPT-OSS 120B (Groq)", "short": "GPT-OSS 120B",
+                "about": "Open-weight model on Groq, large daily quota", "limit": int(os.getenv("LIMIT_GROQ", "1000"))},
 }
 PROVIDER_TO_MODEL = {m["provider"]: mid for mid, m in MODELS.items()}
 

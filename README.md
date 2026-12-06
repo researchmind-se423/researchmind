@@ -26,7 +26,7 @@ Finished runs appear in the sidebar, grouped by date (search, rename and delete 
 reopen instantly without new LLM calls. Before a demo, run the example questions once so they can
 be shown from history.
 
-- **Model choice:** Gemini 3.5 Flash (default), Gemini 3.5 Flash-Lite or Llama 3.3 70B via Groq
+- **Model choice:** Gemini 3.5 Flash (default), Gemini 3.5 Flash-Lite or GPT-OSS 120B via Groq
   (needs `GROQ_API_KEY`). The others stay as automatic fallbacks. The "requests left today" counter
   is an estimate kept by the app (`cache/usage.json`); the limits can be set in `.env`
   (`LIMIT_GEMINI_FLASH`, `LIMIT_GEMINI_LITE`, `LIMIT_GROQ`).
