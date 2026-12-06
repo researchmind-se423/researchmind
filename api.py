@@ -394,16 +394,22 @@ def delete(run_id: str):
 
 @app.get("/api/runs/{run_id}/export/{kind}")
 def export(run_id: str, kind: str):
-    state = _record(run_id)["state"]
+    record = _record(run_id)
+    title = record.get("title") or record["state"].question
+    state = record["state"].model_copy(update={"question": title})  # a renamed run exports under its new title
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    name = (slug if len(slug) <= 60 else slug[:61].rsplit("-", 1)[0]) or "researchmind-report"  # whole words
+
+    def attachment(ext: str) -> dict:
+        return {"Content-Disposition": f'attachment; filename="{name}.{ext}"'}
+
     if kind == "md":
-        return Response(report.to_markdown(state), media_type="text/markdown",
-                        headers={"Content-Disposition": 'attachment; filename="researchmind_report.md"'})
+        return Response(report.to_markdown(state), media_type="text/markdown", headers=attachment("md"))
     if kind == "pdf":
-        return Response(report.to_pdf(state), media_type="application/pdf",
-                        headers={"Content-Disposition": 'attachment; filename="researchmind_report.pdf"'})
+        return Response(report.to_pdf(state), media_type="application/pdf", headers=attachment("pdf"))
     if kind == "bib":
         return Response(report.to_bibtex(state.papers), media_type="application/x-bibtex",
-                        headers={"Content-Disposition": 'attachment; filename="researchmind_references.bib"'})
+                        headers={"Content-Disposition": f'attachment; filename="{name}-references.bib"'})
     raise HTTPException(404, "Unknown format")
 
 

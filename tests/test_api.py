@@ -49,7 +49,10 @@ def test_endpoints(tmp_path, monkeypatch):
     assert client.post(f"/api/runs/{run_id}/rename", json={"title": "New"}).status_code == 200
     assert client.get("/api/runs").json()[0]["question"] == "New"
     assert client.get(f"/api/runs/{run_id}/export/bib").text.startswith("@article")
-    assert client.get(f"/api/runs/{run_id}/export/md").status_code == 200
+    md = client.get(f"/api/runs/{run_id}/export/md")
+    assert md.status_code == 200 and 'filename="new.md"' in md.headers["content-disposition"]
+    assert "**Question:** New" in md.text  # the renamed title heads the export
+    assert 'filename="new-references.bib"' in client.get(f"/api/runs/{run_id}/export/bib").headers["content-disposition"]
     assert client.get("/api/runs/missing").status_code == 404
     assert client.post("/api/sources/upload", files={"file": ("x.pdf", b"<html>")}).status_code == 400
     assert {m["id"] for m in client.get("/api/models").json()["models"]} == {"gemini-flash", "gemini-lite", "gpt-oss"}

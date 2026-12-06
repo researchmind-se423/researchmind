@@ -98,6 +98,10 @@ _FONT_CANDIDATES = (
 _LATIN1 = str.maketrans({"–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "...",
                          "≥": ">=", "≤": "<=", "→": "->", "×": "x", "−": "-", "•": "-"})
 
+# Characters models like to write that common fonts (Arial too) have no glyph for: shown as boxes.
+_NO_GLYPH = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2009": " ", "\u202f": " ", "\u00a0": " ",
+                           "\u200b": None, "\u2060": None})
+
 
 def _setup_font(pdf) -> tuple[str, bool]:
     """Registers a Unicode font if one is installed. Returns (font family, unicode?)."""
@@ -136,7 +140,7 @@ def to_pdf(state: ResearchState) -> bytes:
     family, unicode_ok = _setup_font(pdf)
     pdf.add_page()
     pdf.set_font(family, size=10)
-    html = _html(state)
+    html = _html(state).translate(_NO_GLYPH)
     if not unicode_ok:
         html = html.translate(_LATIN1).encode("latin-1", "replace").decode("latin-1")
     styles = {tag: TextStyle(font_family=family, color=_ACCENT, font_size_pt=size, t_margin=top, b_margin=0.4)
