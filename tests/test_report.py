@@ -58,3 +58,19 @@ def test_to_pdf_without_unicode_font(monkeypatch):
     monkeypatch.setattr(report, "_FONT_CANDIDATES", ())
     state = ResearchState(question="q", papers=PAPERS[:1], final_summary="Ünïcode – “x” ≥ 1 漢字 [arxiv:2006.10511].")
     assert report.to_pdf(state).startswith(b"%PDF")
+
+
+def test_to_bibtex_entries_and_unique_keys():
+    papers = [
+        Paper(paper_id="arxiv:2006.10511", title="Contrastive learning of global & local features",
+              authors=["Krishna Chaitanya", "Ertunc Erdil"], year=2020),
+        Paper(paper_id="oa:W43", title="Contrastive {tricks} 50% better", authors=["Kai Chaitanya"], year=2020),
+        Paper(paper_id="s2:abc", title="The untitled", year=None),
+    ]
+    bib = report.to_bibtex(papers)
+    assert "@article{chaitanya2020contrastive," in bib and "@article{chaitanya2020contrastivea," in bib
+    assert "author = {Krishna Chaitanya and Ertunc Erdil}" in bib
+    assert "eprint = {2006.10511}" in bib and "archivePrefix = {arXiv}" in bib
+    assert r"global \& local" in bib and r"\{tricks\} 50\% better" in bib
+    assert "@article{paperuntitled," in bib and "year" not in bib.split("@article{paperuntitled,")[1]
+    assert report.to_bibtex([]) == ""

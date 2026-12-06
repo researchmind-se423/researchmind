@@ -51,7 +51,7 @@ class Embedder:
 
             self._tok = AutoTokenizer.from_pretrained(self.model_name)
             self._model = AutoModel.from_pretrained(self.model_name).eval()
-        except Exception as e:  # paket engelli / model indirilemedi
+        except Exception as e:  # package blocked or model could not be downloaded
             self.backend = f"hashing (transformers could not be loaded: {type(e).__name__})"
 
     def _encode(self, texts: list[str]) -> np.ndarray:

@@ -1,6 +1,7 @@
 """Search: runs the sub-queries on OpenAlex / Semantic Scholar / arXiv, removes duplicates, ranks and filters."""
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import config
 import rag
@@ -84,25 +85,37 @@ def _safe(name: str, fn, *args) -> tuple[list[Paper], str]:
         return [], f"{name} failed: {type(e).__name__}"
 
 
+def _search_source(name: str, fn, arg, queries: list[str]) -> tuple[list[list[Paper]], str]:
+    """Runs every sub-query on one source, in order. After a failure (rate limit, network block)
+    the source is skipped for the remaining queries."""
+    results = []
+    for q in queries:
+        found, note = _safe(name, fn, q, arg)
+        if note:
+            return results + [[] for _ in queries[len(results):]], note
+        results.append(found)
+    return results, ""
+
+
 def search_node(state: ResearchState) -> dict:
-    results, notes, failed = [], [], set()
-    for q in state.sub_queries:
-        for name, fn, arg in (
-            ("openalex", openalex.search, 10),
-            ("semantic_scholar", semantic_scholar.search, 10),
-            ("arxiv_api", arxiv_api.search, 8),
-        ):
-            if name in failed:  # skip a rate-limited/blocked source for the remaining queries
-                continue
-            found, note = _safe(name, fn, q, arg)
-            results.append(found)
-            if note:
-                failed.add(name)
-                notes.append(note)
+    """The three sources are searched at the same time; each runs its own sub-queries one after
+    another, so arXiv's 3-second spacing still holds."""
+    sources = (("openalex", openalex.search, 10),
+               ("semantic_scholar", semantic_scholar.search, 10),
+               ("arxiv_api", arxiv_api.search, 8))
+    queries = list(state.sub_queries)
+    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+        per_source = list(pool.map(lambda s: _search_source(*s, queries), sources))
+    # Same order as a sequential search (query by query, source by source), so ranking is unchanged.
+    results = [per_source[s][0][i] for i in range(len(queries)) for s in range(len(sources))]
+    notes = [note for _, note in per_source if note]
     try:
         embedder = rag.get_embedder()
     except Exception:  # ranking also works without embeddings
         embedder = None
     papers = rank(results, state.keywords, config.MAX_PAPERS, state.question, embedder)
     log = f"Search: {sum(len(r) for r in results)} results -> {len(papers)} papers selected"
+    if state.user_papers:  # the user's own sources come first and are always kept
+        papers = state.user_papers + papers
+        log += f", plus {len(state.user_papers)} of your sources"
     return {"papers": papers, "log": state.log + [log] + [f"Warning: {n}" for n in notes]}

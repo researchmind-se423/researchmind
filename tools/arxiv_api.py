@@ -1,4 +1,4 @@
-"""arXiv API istemcisi (requests + stdlib XML; `arxiv` paketi Windows'ta engelli)."""
+"""arXiv API client (requests + stdlib XML; the `arxiv` package is blocked on Windows)."""
 import hashlib
 import json
 import re

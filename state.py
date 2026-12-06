@@ -55,6 +55,7 @@ class ResearchState(BaseModel):
     sub_queries: list[str] = []
     keywords: list[str] = []
     papers: list[Paper] = []
+    user_papers: list[Paper] = []      # the user's own sources, always kept by Search
     chunks: list[Chunk] = []
     infos: list[PaperInfo] = []
     comparison_table: str = ""          # markdown table

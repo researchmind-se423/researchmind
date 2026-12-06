@@ -7,6 +7,7 @@
 """
 from concurrent.futures import ThreadPoolExecutor
 
+import config
 import llm
 import rag
 from state import NOT_STATED, Chunk, PaperInfo, ResearchState
@@ -92,7 +93,11 @@ def reader_node(state: ResearchState) -> dict:
     if not state.chunks:
         return {"infos": [], "log": state.log + ["Reader: no chunks, nothing extracted"]}
     store = rag.VectorStore(state.chunks)
-    infos = [extract_info(p.paper_id, p.title, select_passages(store, p.paper_id)) for p in state.papers]
+    # Passages are picked one paper at a time (the embedder is shared), then the LLM requests run
+    # in parallel; pool.map keeps the papers in their original order.
+    work = [(p.paper_id, p.title, select_passages(store, p.paper_id)) for p in state.papers]
+    with ThreadPoolExecutor(max_workers=max(1, config.READER_WORKERS)) as pool:
+        infos = list(pool.map(lambda w: extract_info(*w), work))
     filled = sum(sum(getattr(i, f) != NOT_STATED for f in FIELDS) for i in infos)
     log = (f"Reader: extracted information from {len(infos)} papers "
            f"({filled}/{len(infos) * len(FIELDS)} fields filled, embedding: {store.embedder.backend})")

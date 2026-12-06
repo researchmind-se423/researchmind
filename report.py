@@ -5,7 +5,7 @@ from pathlib import Path
 
 from state import Paper, ResearchState
 
-_CITE = re.compile(r"\[((?:arxiv|oa|s2):[^\]]+)\]")
+_CITE = re.compile(r"\[((?:arxiv|oa|s2|user):[^\]]+)\]")
 
 
 def paper_url(paper_id: str) -> str | None:
@@ -98,6 +98,10 @@ _FONT_CANDIDATES = (
 _LATIN1 = str.maketrans({"–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "...",
                          "≥": ">=", "≤": "<=", "→": "->", "×": "x", "−": "-", "•": "-"})
 
+# Characters models like to write that common fonts (Arial too) have no glyph for: shown as boxes.
+_NO_GLYPH = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2009": " ", "\u202f": " ", "\u00a0": " ",
+                           "\u200b": None, "\u2060": None})
+
 
 def _setup_font(pdf) -> tuple[str, bool]:
     """Registers a Unicode font if one is installed. Returns (font family, unicode?)."""
@@ -136,7 +140,7 @@ def to_pdf(state: ResearchState) -> bytes:
     family, unicode_ok = _setup_font(pdf)
     pdf.add_page()
     pdf.set_font(family, size=10)
-    html = _html(state)
+    html = _html(state).translate(_NO_GLYPH)
     if not unicode_ok:
         html = html.translate(_LATIN1).encode("latin-1", "replace").decode("latin-1")
     styles = {tag: TextStyle(font_family=family, color=_ACCENT, font_size_pt=size, t_margin=top, b_margin=0.4)
@@ -144,3 +148,46 @@ def to_pdf(state: ResearchState) -> bytes:
     pdf.write_html(html, font_family=family, tag_styles=styles, table_line_separators=True,
                    li_prefix_color=_ACCENT)
     return bytes(pdf.output())
+
+
+# ---------------------------------------------------------------- BibTeX
+
+def _bib_escape(text: str) -> str:
+    """Escapes characters with a special meaning in BibTeX/LaTeX values."""
+    text = re.sub(r"\s+", " ", text).strip()
+    for ch in "&%$#_":
+        text = text.replace(ch, "\\" + ch)
+    return text.replace("{", r"\{").replace("}", r"\}")
+
+
+def bibtex_key(p: Paper, used: set[str]) -> str:
+    """'chaitanya2020contrastive'-style key, made unique within the export."""
+    last = re.sub(r"[^a-z]", "", (p.authors[0].split()[-1] if p.authors and p.authors[0].split() else "").lower())
+    words = [w for w in re.findall(r"[a-z]+", p.title.lower()) if w not in {"a", "an", "the", "on", "of", "for"}]
+    base = f"{last or 'paper'}{p.year or ''}{words[0] if words else ''}"
+    key, n = base, 1
+    while key in used:
+        n += 1
+        key = f"{base}{chr(ord('a') + n - 2)}" if n <= 27 else f"{base}{n}"
+    used.add(key)
+    return key
+
+
+def to_bibtex(papers: list[Paper]) -> str:
+    """The selected papers as BibTeX entries, in reference-list order."""
+    entries, used = [], set()
+    for p in papers:
+        kind, _, ident = p.paper_id.partition(":")
+        fields = [("title", "{" + _bib_escape(p.title) + "}")]
+        if p.authors:
+            fields.append(("author", " and ".join(_bib_escape(a) for a in p.authors if a)))
+        if p.year:
+            fields.append(("year", str(p.year)))
+        if kind == "arxiv":
+            fields += [("eprint", ident), ("archivePrefix", "arXiv")]
+        url = paper_url(p.paper_id)
+        if url:
+            fields.append(("url", url))
+        body = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields)
+        entries.append(f"@article{{{bibtex_key(p, used)},\n{body}\n}}")
+    return "\n\n".join(entries) + ("\n" if entries else "")

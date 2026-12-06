@@ -62,9 +62,12 @@ def search(query: str, limit: int = 10) -> list[Paper]:
         return [Paper(**p) for p in json.loads(cache_file.read_text(encoding="utf-8"))]
     for attempt in range(3):  # temporary limit (429) / server error (5xx) -> wait and retry
         try:
+            params = {"search": query, "per-page": limit, "select": SELECT}
+            if config.OPENALEX_MAILTO:
+                params["mailto"] = config.OPENALEX_MAILTO
             resp = requests.get(
                 API_URL,
-                params={"search": query, "per-page": limit, "select": SELECT},
+                params=params,
                 headers={"User-Agent": "ResearchMind-course-project"},
                 timeout=30,
             )
