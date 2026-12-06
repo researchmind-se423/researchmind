@@ -61,9 +61,11 @@ def list_runs(limit: int = 20) -> list[dict]:
     for path in sorted(_dir().glob("*.json"), reverse=True):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
+            verdicts = record["state"].get("verdicts") or []
             runs.append({"id": record["id"], "question": record.get("title") or record["state"]["question"],
                          "created": record["created"], "papers": len(record["state"].get("papers", [])),
-                         "model": record.get("model", "")})
+                         "model": record.get("model", ""), "claims": len(verdicts),
+                         "supported": sum(v.get("label") == "supported" for v in verdicts)})
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if len(runs) >= limit:

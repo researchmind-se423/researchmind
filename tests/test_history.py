@@ -11,6 +11,7 @@ def test_save_list_load_delete(tmp_path, monkeypatch):
     (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
     runs = history.list_runs()
     assert [r["id"] for r in runs] == [id1] and runs[0]["papers"] == 1
+    assert runs[0]["claims"] == 0 and runs[0]["supported"] == 0
     rec = history.load(id1)
     assert rec["state"].final_summary == "X [arxiv:1]." and rec["elapsed"] == 12.5
     assert rec["agents"]["planner"]["lines"] == ["Planner: 3 sub-queries"]
