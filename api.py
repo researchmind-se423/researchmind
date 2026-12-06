@@ -325,6 +325,7 @@ class Settings(BaseModel):
 
 class ResearchRequest(Settings):
     question: str
+    title: str = ""  # a name the user gave the research before it started
     source_ids: list[str] = []
     only_mine: bool = False
 
@@ -430,8 +431,11 @@ def research(body: ResearchRequest):
                 state, start = state.model_copy(update={"papers": mine}), "ingest"
             result, elapsed, agents = runner.run(state, start, _progress(job))
             job["notice"] = llm.fallback_note()
-            return history.save(result, elapsed, agents, model=llm.current_model(), note=job["notice"],
-                                settings=chosen)
+            run_id = history.save(result, elapsed, agents, model=llm.current_model(), note=job["notice"],
+                                  settings=chosen)
+            if body.title.strip():
+                history.rename(run_id, body.title.strip())
+            return run_id
 
     return {"job_id": _start_job("research", work, question=body.question.strip())}
 

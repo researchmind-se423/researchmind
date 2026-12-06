@@ -121,7 +121,7 @@ def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
     before = client.get("/api/models").json()
     job_id = client.post("/api/research", json={"question": "Q?", "model": "gpt-oss", "length": "short",
                                                 "max_papers": 3, "max_revisions": 0,
-                                                "fresh": True}).json()["job_id"]
+                                                "fresh": True, "title": " My run "}).json()["job_id"]
     for _ in range(100):
         if client.get(f"/api/jobs/{job_id}").json()["status"] != "running":
             break
@@ -135,6 +135,7 @@ def test_run_settings_stay_with_the_run(tmp_path, monkeypatch):
     assert config.MAX_REVISIONS == api._DEFAULTS["MAX_REVISIONS"]
     run = client.get(f"/api/runs/{job['run_id']}").json()
     assert run["metrics"]["max_revisions"] == 0
+    assert run["question"] == "My run"  # the name given before the start
 
 
 def test_old_runs_have_no_revision_limit(tmp_path, monkeypatch):
