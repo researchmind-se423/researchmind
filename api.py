@@ -230,6 +230,7 @@ def run_view(record: dict) -> dict:
         "id": record["id"], "question": record.get("title") or state.question, "created": record["created"],
         "model": model, "model_name": config.MODELS.get(model, {}).get("name", ""),
         "updated": bool(record.get("updated")), "elapsed": fmt_seconds(record["elapsed"]),
+        "example": bool(record.get("example")), "featured": bool(record.get("featured") or record.get("example")),
         "incomplete": "incomplete" in (record.get("note") or ""),
         "agents": agents_view(record.get("agents") or {}, state.log),
         "metrics": metrics_view(state, record["elapsed"], (record.get("settings") or {}).get("max_revisions")), "summary": summary_view(state),
@@ -378,6 +379,35 @@ def runs():
     return out
 
 
+class FeatureRequest(BaseModel):
+    featured: bool
+
+
+EXAMPLE_READ_ONLY = "Example research cannot be changed. Start a new research to make your own."
+
+
+def _own(run_id: str) -> dict:
+    """A run of the user's own: examples are read-only."""
+    record = _record(run_id)
+    if record.get("example"):
+        raise HTTPException(403, EXAMPLE_READ_ONLY)
+    return record
+
+
+@app.get("/api/featured")
+def featured():
+    """Featured research: the runs the user pinned, then the examples that come with the project."""
+    pinned = [r for r in history.list_runs(limit=500) if r["featured"]]
+    return pinned + history.examples()
+
+
+@app.post("/api/runs/{run_id}/feature")
+def feature(run_id: str, body: FeatureRequest):
+    _own(run_id)
+    history.update(run_id, featured=body.featured)
+    return {"ok": True}
+
+
 @app.get("/api/runs/{run_id}")
 def run(run_id: str):
     return run_view(_record(run_id))
@@ -385,6 +415,7 @@ def run(run_id: str):
 
 @app.post("/api/runs/{run_id}/rename")
 def rename(run_id: str, body: RenameRequest):
+    _own(run_id)
     if not body.title.strip() or not history.rename(run_id, body.title):
         raise HTTPException(400, "Could not rename")
     return {"ok": True}
@@ -392,6 +423,8 @@ def rename(run_id: str, body: RenameRequest):
 
 @app.delete("/api/runs/{run_id}")
 def delete(run_id: str):
+    if history.is_example(run_id):
+        raise HTTPException(403, EXAMPLE_READ_ONLY)
     history.delete(run_id)
     return {"ok": True}
 
@@ -478,7 +511,7 @@ def ask(run_id: str, body: AskRequest):
 
 @app.post("/api/runs/{run_id}/sources")
 def add_sources(run_id: str, body: SourcesRequest):
-    record = _record(run_id)
+    record = _own(run_id)
     papers = _sources(body.source_ids)
     if not papers:
         raise HTTPException(400, "No ready sources")

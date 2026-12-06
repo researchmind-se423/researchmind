@@ -159,3 +159,45 @@ def test_user_sources_survive_a_restart_and_unknown_ones_are_refused(tmp_path, m
     for ids in (["user:gone"], ["../../x"], ["arxiv:1"]):
         r = client.post("/api/research", json={"question": "Q?", "source_ids": ids})
         assert r.status_code == 400 and "add them again" in r.json()["detail"]
+
+
+def test_featured_examples_are_read_only_and_runs_can_be_pinned(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(history, "HISTORY_DIR", tmp_path / "history")
+    monkeypatch.setattr(history, "FEATURED_DIR", tmp_path / "featured")
+    monkeypatch.setattr(history, "EXAMPLE_CHATS_DIR", tmp_path / "chats")
+    (tmp_path / "featured").mkdir()
+    own = history.save(_state(), 10)
+    example = {"id": "example-q", "created": "2026-12-06T10:00:00", "elapsed": 5, "title": "", "conversation": [],
+               "state": _state().model_dump()}
+    (tmp_path / "featured" / "example-q.json").write_text(json.dumps(example), encoding="utf-8")
+    client = TestClient(api.app)
+
+    feat = client.get("/api/featured").json()
+    assert [(r["id"], r["example"]) for r in feat] == [("example-q", True)]
+    assert client.get("/api/runs/example-q").json()["example"] is True
+    assert [r["id"] for r in client.get("/api/runs").json()] == [own]  # examples are not the user's runs
+
+    for r in (client.post("/api/runs/example-q/rename", json={"title": "x"}), client.delete("/api/runs/example-q"),
+              client.post("/api/runs/example-q/feature", json={"featured": True})):
+        assert r.status_code == 403
+    assert (tmp_path / "featured" / "example-q.json").exists()
+
+    history.add_messages("example-q", {"role": "user", "text": "Why?"})  # what the chat does
+    assert history.load("example-q")["conversation"][0]["text"] == "Why?"
+    assert json.loads((tmp_path / "featured" / "example-q.json").read_text(encoding="utf-8"))["conversation"] == []
+
+    assert client.post(f"/api/runs/{own}/feature", json={"featured": True}).status_code == 200
+    assert [r["id"] for r in client.get("/api/featured").json()] == [own, "example-q"]
+    assert client.get(f"/api/runs/{own}").json()["featured"] is True
+    client.post(f"/api/runs/{own}/feature", json={"featured": False})
+    assert [r["id"] for r in client.get("/api/featured").json()] == ["example-q"]
+
+
+def test_the_bundled_examples_load(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "EXAMPLE_CHATS_DIR", tmp_path)  # not the chats asked on this computer
+    examples = history.examples()
+    assert len(examples) >= 3
+    for e in examples:
+        record = history.load(e["id"])
+        assert record["example"] and record["state"].final_summary and record["conversation"] == []
