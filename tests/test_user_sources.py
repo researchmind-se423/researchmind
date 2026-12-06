@@ -33,3 +33,32 @@ def test_upload_refuses_non_pdf_and_reads_a_pdf(tmp_path, monkeypatch):
 def test_user_ids_are_numbered_in_citations():
     papers = [Paper(paper_id="arxiv:1", title="A"), Paper(paper_id="user:ab12", title="Mine")]
     assert report.numbered_citations("X [user:ab12] [arxiv:1].", papers, links=False) == "X [2] [1]."
+
+
+def test_links_to_this_machine_or_the_local_network_are_refused(monkeypatch):
+    def resolve(host, port):
+        table = {"localhost": "127.0.0.1", "router.lan": "192.168.1.1", "meta.test": "169.254.169.254",
+                 "example.org": "93.184.215.14"}
+        return [(2, 1, 6, "", (table[host], port))]
+
+    monkeypatch.setattr(user_sources.socket, "getaddrinfo", resolve)
+    for url in ("http://localhost:8000/api/runs", "http://router.lan/a.pdf", "http://meta.test/latest",
+                "file:///etc/passwd", "ftp://example.org/a.pdf"):
+        assert not user_sources._public(url), url
+        with pytest.raises(ValueError):
+            user_sources._fetch(url)
+    assert user_sources._public("https://example.org/a.pdf")
+
+
+def test_a_redirect_to_the_local_network_is_refused(monkeypatch):
+    monkeypatch.setattr(user_sources.socket, "getaddrinfo",
+                        lambda host, port: [(2, 1, 6, "", ("127.0.0.1" if host == "localhost" else "93.184.215.14", port))])
+
+    class Redirect:
+        is_redirect = True
+        headers = {"location": "http://localhost/secret"}
+        def close(self): pass
+
+    monkeypatch.setattr(user_sources.requests, "get", lambda *a, **k: Redirect())
+    with pytest.raises(ValueError, match="public"):
+        user_sources._fetch("https://example.org/a.pdf")

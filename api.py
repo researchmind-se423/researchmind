@@ -494,7 +494,9 @@ def add_sources(run_id: str, body: SourcesRequest):
 @app.post("/api/sources/upload")
 async def upload(file: UploadFile = File(...)):
     try:
-        paper = user_sources.from_upload(file.filename or "paper.pdf", await file.read())
+        # read one byte past the limit: enough to refuse a huge file without holding all of it
+        data = await file.read(user_sources.pdf_parser.MAX_PDF_BYTES + 1)
+        paper = user_sources.from_upload(file.filename or "paper.pdf", data)
     except ValueError as e:
         raise HTTPException(400, str(e))
     _keep_source(paper)

@@ -3,8 +3,11 @@ any direct PDF URL). Each becomes a `Paper` with a "user:" id; its PDF is stored
 so the normal ingest step (`pdf_parser.chunk_paper`) reads it like any other paper.
 """
 import hashlib
+import ipaddress
 import re
+import socket
 from pathlib import Path
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -92,14 +95,48 @@ def pdf_link(link: str) -> str:
     return link
 
 
+def _public(url: str) -> bool:
+    """True if every address the host resolves to is on the public internet: a pasted link must not
+    make the server fetch something from this machine or the local network."""
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
+    try:
+        infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+    except OSError:
+        return False
+    return all(ipaddress.ip_address(info[4][0].split("%")[0]).is_global for info in infos)
+
+
+def _fetch(url: str) -> bytes:
+    """Downloads a PDF: redirects are followed one by one and each hop is checked; the size is capped."""
+    headers = {"User-Agent": "ResearchMind-course-project"}
+    for _ in range(6):
+        if not _public(url):
+            raise ValueError("Only links to public websites can be added.")
+        resp = requests.get(url, timeout=40, headers=headers, stream=True, allow_redirects=False)
+        if resp.is_redirect and resp.headers.get("location"):
+            url = urljoin(url, resp.headers["location"])
+            resp.close()
+            continue
+        resp.raise_for_status()
+        data = bytearray()
+        for block in resp.iter_content(64 * 1024):
+            data += block
+            if len(data) > pdf_parser.MAX_PDF_BYTES:
+                resp.close()
+                raise ValueError("The PDF is larger than 30 MB.")
+        return bytes(data)
+    raise ValueError("The link redirects too many times.")
+
+
 def from_link(link: str) -> Paper:
     url = pdf_link(link)
     try:
-        resp = requests.get(url, timeout=40, headers={"User-Agent": "ResearchMind-course-project"})
-        resp.raise_for_status()
+        data = _fetch(url)
     except requests.RequestException as e:
         raise ValueError(f"The link could not be downloaded ({type(e).__name__}).")
-    if not resp.content.startswith(b"%PDF"):
+    if not data.startswith(b"%PDF"):
         raise ValueError("The link does not lead to a PDF (it may be a landing page). Download the PDF and upload it.")
     title = url.rstrip("/").rsplit("/", 1)[-1] or "Linked paper"
-    return _paper(resp.content, title, url=url)
+    return _paper(data, title, url=url)

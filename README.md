@@ -14,7 +14,7 @@ Team: Azra Er, Batuhan Yılmaz. Due: 25 December 2026.
 | 2: Search improvements | Done (OpenAlex, deduplication by title, semantic + keyword ranking, citation bonus, rate-limit handling) |
 | 3-4: PDF, RAG, Reader, Comparison | Done, tested with a real LLM |
 | 5: Writer + Critic verification loop | Done, tested with a real LLM (example question: 6/9 -> 9/9 supported claims after one revision) |
-| 6: Web interface | Done: React app ([researchmind-web](https://github.com/researchmind-se423/researchmind-web)) built from the Figma Make design on a FastAPI layer (`api.py`); Streamlit version kept as a fallback. Dark design, Claude-style sidebar with past research, live agent pipeline, model choice, follow-up chat, your own sources, How it works page, Markdown / PDF / BibTeX export |
+| 6: Web interface | Done: React app (the separate `researchmind-web` repository) built from the Figma Make design on a FastAPI layer (`api.py`); Streamlit version kept as a fallback. Dark design, Claude-style sidebar with past research, live agent pipeline, model choice, follow-up chat, your own sources, How it works page, Markdown / PDF / BibTeX export |
 | 7: Evaluation | Done: `eval/` (6 questions; results in `eval/results/`). The manual search time and manual claim check are to be filled in by the team |
 | 8: Report | In progress |
 
@@ -70,7 +70,7 @@ and build it once (`npm install`, `npm run build`). Then the API serves it at ht
 
 The first question takes 1-3 minutes (PDF downloads, embeddings, LLM calls); results are written
 under `cache/`, so the same question is much faster the second time. Semantic Scholar without a
-key usually hits its rate limit and is skipped, so the candidate papers for the same question can
+key (`SEMANTIC_SCHOLAR_API_KEY`, free) usually hits its rate limit and is skipped, so the candidate papers for the same question can
 vary slightly between runs.
 
 ## Structure
@@ -105,6 +105,16 @@ vary slightly between runs.
 - Not every paper has a downloadable PDF; in that case the abstract is used.
 - The PDF report uses Arial (Windows) or DejaVu Sans (Linux) for full Unicode; without either it
   falls back to Helvetica, which only covers Latin-1.
+- The web interface loads its fonts (Google Sans Flex, Figtree) from Google Fonts; offline it
+  uses the system font instead.
+
+## Security
+
+ResearchMind is meant to run on your own computer. uvicorn listens on `127.0.0.1` only, and the
+API has no login, so do not start it with `--host 0.0.0.0` on a shared network. Uploaded PDFs and
+PDF links are limited to 30 MB, and a pasted link is only downloaded from a public website (never
+from this machine or the local network, also not through a redirect). API keys stay in `.env`,
+which git ignores.
 
 ## Workflow
 
