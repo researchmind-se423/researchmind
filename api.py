@@ -11,6 +11,7 @@ is processed at a time, because the settings live in the shared `config` module.
 import os
 import re
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -32,7 +33,9 @@ from tools import user_sources
 
 app = FastAPI(title="ResearchMind API")
 _LOCK = threading.Lock()          # one job at a time
+_START = threading.Lock()         # makes "is a job running?" + starting one atomic
 _JOBS: dict[str, dict] = {}
+BUSY = "Another research is still running. Wait for it to finish, then try again."
 _SOURCES: dict[str, Paper] = {}   # sources the user added, by paper id
 
 AGENT_NAMES = {"planner": "Planner", "search": "Search", "ingest": "Ingest", "reader": "Reader",
@@ -239,11 +242,21 @@ def _apply_settings(s: "Settings") -> None:
         config.MAX_REVISIONS = max(0, min(3, s.max_revisions))
 
 
-def _start_job(kind: str, work) -> str:
-    job_id = uuid.uuid4().hex[:12]
-    job = {"id": job_id, "kind": kind, "status": "running", "agents": agents_view(runner.new_agents()),
-           "elapsed": "0s", "run_id": None, "error": "", "notice": ""}
-    _JOBS[job_id] = job
+def _active_job() -> dict | None:
+    return next((j for j in reversed(list(_JOBS.values())) if j["status"] == "running"), None)
+
+
+def _start_job(kind: str, work, question: str = "", target: str | None = None) -> str:
+    """Starts `work` in a background thread. Only one job runs at a time: a second one gets 409,
+    so the interface never shows progress for a job that is only waiting for the first."""
+    with _START:
+        if _active_job() is not None:
+            raise HTTPException(409, BUSY)
+        job_id = uuid.uuid4().hex[:12]
+        job = {"id": job_id, "kind": kind, "status": "running", "agents": agents_view(runner.new_agents()),
+               "elapsed": "0s", "run_id": None, "error": "", "notice": "", "question": question,
+               "target": target, "started": time.time()}
+        _JOBS[job_id] = job
 
     def target():
         with _LOCK:
@@ -376,7 +389,13 @@ def research(body: ResearchRequest):
         result, elapsed, agents = runner.run(state, start, _progress(job))
         return history.save(result, elapsed, agents, model=llm.current_model(), note=llm.fallback_note())
 
-    return {"job_id": _start_job("research", work)}
+    return {"job_id": _start_job("research", work, question=body.question.strip())}
+
+
+@app.get("/api/jobs/active")
+def active_job():
+    """The job that is running now, if any: lets the interface pick it up again after a reload."""
+    return {"job": _active_job()}
 
 
 @app.get("/api/jobs/{job_id}")
@@ -391,7 +410,9 @@ def ask(run_id: str, body: AskRequest):
     record = _record(run_id)
     if not body.text.strip():
         raise HTTPException(400, "Empty question")
-    with _LOCK:
+    if _active_job() is not None or not _LOCK.acquire(blocking=False):  # never wait silently behind a run
+        raise HTTPException(409, BUSY)
+    try:
         if body.model in config.MODELS:
             llm.set_model(body.model)
         llm.reset_served()
@@ -401,6 +422,8 @@ def ask(run_id: str, body: AskRequest):
             raise HTTPException(503, f"The follow-up could not be answered: {e}")
         history.add_messages(run_id, {"role": "user", "text": body.text.strip()}, answer)
         notice = llm.fallback_note()
+    finally:
+        _LOCK.release()
     return {"run": run_view(_record(run_id)), "notice": notice}
 
 
@@ -419,7 +442,7 @@ def add_sources(run_id: str, body: SourcesRequest):
             history.update(run_id, state=state, updated=True)
         return run_id
 
-    return {"job_id": _start_job("sources", work)}
+    return {"job_id": _start_job("sources", work, question=record["state"].question, target=run_id)}
 
 
 @app.post("/api/sources/upload")

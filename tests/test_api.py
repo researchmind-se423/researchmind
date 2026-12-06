@@ -63,3 +63,37 @@ def test_agents_view_from_log_only():
                                   "Warning: PDF not available"])
     ingest = next(a for a in agents if a["id"] == "ingest")
     assert ingest["status"] == "done" and ingest["warning"] == "PDF not available"
+
+
+def test_one_job_at_a_time_and_active_job(tmp_path, monkeypatch):
+    """A second research, sources job or follow-up while a job runs gets 409 instead of waiting
+    silently; the running job can be found again (e.g. after the page was reloaded)."""
+    import threading
+    monkeypatch.setattr(history, "HISTORY_DIR", tmp_path)
+    monkeypatch.setattr(api, "_JOBS", {})
+    run_id = history.save(_state(), 10)
+    release = threading.Event()
+
+    def slow_run(state, start, on_update):
+        release.wait(5)
+        return state, 1.0, {}
+
+    monkeypatch.setattr(api.runner, "run", slow_run)
+    client = TestClient(api.app)
+    assert client.get("/api/jobs/active").json() == {"job": None}
+
+    job_id = client.post("/api/research", json={"question": "First?"}).json()["job_id"]
+    active = client.get("/api/jobs/active").json()["job"]
+    assert active["id"] == job_id and active["question"] == "First?" and active["started"] > 0
+
+    second = client.post("/api/research", json={"question": "Second?"})
+    assert second.status_code == 409 and "still running" in second.json()["detail"]
+    assert client.post(f"/api/runs/{run_id}/ask", json={"text": "Why?"}).status_code == 409
+
+    release.set()
+    for _ in range(100):
+        if client.get(f"/api/jobs/{job_id}").json()["status"] != "running":
+            break
+        threading.Event().wait(0.05)
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "done"
+    assert client.get("/api/jobs/active").json() == {"job": None}
